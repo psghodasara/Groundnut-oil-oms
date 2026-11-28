@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>New Order Entry - Groundnut Oil OMS</title>
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+  <header class="app-header">
+    <h1>➕ New Order Entry</h1>
+  </header>
+
+  <main class="container">
+    <form id="orderForm">
+      <!-- CUSTOMER SELECTION CARD -->
+      <div class="card">
+        <div class="flex-between mb-2">
+          <label style="margin:0;">1. Select Customer *</label>
+          <button type="button" class="btn btn-secondary btn-sm" onclick="openQuickCustomerModal()">+ Quick-Add Customer</button>
+        </div>
+
+        <input type="text" id="customerSearch" placeholder="Filter customer by name, mobile, or locality..." oninput="filterCustomerSelect()" class="mb-2" />
+
+        <select id="customerId" required size="4" style="height:auto;">
+          <option value="">Loading customers...</option>
+        </select>
+
+        <div id="selectedCustomerPreview" class="mt-2" style="background:#f8fafc; padding:10px; border-radius:8px; display:none;"></div>
+      </div>
+
+      <!-- LOT & QUANTITY CARD -->
+      <div class="card">
+        <label style="margin-bottom:8px;">2. Purchase Lot & Quantity *</label>
+        <div class="form-group">
+          <label>Purchase Lot (Defaults to Latest)</label>
+          <select id="purchaseLotId" required onchange="onLotChange()"></select>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label>Quantity (Units / Tins) *</label>
+            <input type="number" id="qty" min="1" value="1" required oninput="recalculateOrderTotal()" />
+          </div>
+          <div class="form-group">
+            <label>Unit Price (₹) *</label>
+            <input type="number" id="unitPrice" min="1" required oninput="recalculateOrderTotal()" />
+          </div>
+        </div>
+
+        <div class="flex-between" style="background:#fef3c7; padding:10px 12px; border-radius:8px; color:#b45309; font-weight:700;">
+          <span>Total Order Amount:</span>
+          <span id="totalOrderDisplay" style="font-size:1.15rem;">₹0</span>
+        </div>
+      </div>
+
+      <!-- DATES & DELIVERY ROUND CARD -->
+      <div class="card">
+        <label style="margin-bottom:8px;">3. Schedule & Delivery Round</label>
+        <div class="form-row">
+          <div class="form-group">
+            <label>Order Date *</label>
+            <input type="date" id="orderDate" required />
+          </div>
+          <div class="form-group">
+            <label>Delivery Date (Optional)</label>
+            <input type="date" id="deliveryDate" />
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label>Delivery Round (Optional)</label>
+          <select id="deliveryRound">
+            <option value="">-- Unassigned --</option>
+            <option value="1">Round 1</option>
+            <option value="2">Round 2</option>
+            <option value="3">Round 3</option>
+            <option value="4">Round 4</option>
+            <option value="5">Round 5</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- SPLIT PAYMENTS CARD -->
+      <div class="card">
+        <div class="flex-between mb-2">
+          <label style="margin:0;">4. Initial / Split Payments (Optional)</label>
+          <button type="button" class="btn btn-secondary btn-sm" onclick="addPaymentRow()">+ Add Split Row</button>
+        </div>
+        <p class="text-muted mb-2" style="font-size:0.8rem;">Leave blank or ₹0 if Unpaid. Add multiple rows for split payments (e.g., Cash + GPay).</p>
+
+        <div id="paymentRowsContainer"></div>
+
+        <div class="flex-between mt-2" style="padding-top:8px; border-top:1px dashed #cbd5e1; font-size:0.9rem;">
+          <span>Total Paid: <strong id="totalPaidDisplay" style="color:#16a34a;">₹0</strong></span>
+          <span>Balance Due: <strong id="balanceDueDisplay" style="color:#dc2626;">₹0</strong></span>
+        </div>
+      </div>
+
+      <button type="submit" class="btn btn-primary btn-block" style="padding:14px; font-size:1rem;">Save Order</button>
+    </form>
+  </main>
+
+  <!-- INLINE QUICK-ADD CUSTOMER MODAL -->
+  <div class="modal-backdrop" id="quickCustomerModal">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h3>Quick-Add Customer</h3>
+        <button class="close-btn" onclick="closeQuickCustomerModal()">×</button>
+      </div>
+      <form id="quickCustomerForm">
+        <div class="form-group">
+          <label>Customer Name *</label>
+          <input type="text" id="qcName" placeholder="Full Name" required />
+        </div>
+        <div class="form-group">
+          <label>Mobile Number *</label>
+          <input type="tel" id="qcMobile" placeholder="10-digit Mobile Number" required />
+        </div>
+        <div class="form-group">
+          <label>Locality *</label>
+          <select id="qcLocality" required>
+            <option value="">-- Select Locality --</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Address Line 1 (Optional)</label>
+          <input type="text" id="qcAddr1" placeholder="Flat / House No., Building" />
+        </div>
+        <div class="form-group">
+          <label>Address Line 2 (Optional)</label>
+          <input type="text" id="qcAddr2" placeholder="Society / Street Name" />
+        </div>
+        <div class="form-group">
+          <label>Address Line 3 (Optional)</label>
+          <input type="text" id="qcAddr3" placeholder="Landmark" />
+        </div>
+        <div class="form-group">
+          <label>Address Line 4 (Optional)</label>
+          <input type="text" id="qcAddr4" placeholder="Area / Pin Code" />
+        </div>
+        <button type="submit" class="btn btn-primary btn-block mt-2">Save & Select Customer</button>
+      </form>
+    </div>
+  </div>
+
+  <script src="/js/common.js"></script>
+  <script>
+    renderBottomNav('add-order');
+    let allCustomers = [];
+    let allLocalities = [];
+    let allLots = [];
+
+    async function initOrderPage() {
+      try {
+        document.getElementById('orderDate').value = new Date().toISOString().split('T')[0];
+
+        [allCustomers, allLocalities, allLots] = await Promise.all([
+          apiRequest('/api/customers'),
+          apiRequest('/api/localities'),
+          apiRequest('/api/lots'),
+        ]);
+
+        populateCustomers(allCustomers);
+        populateLots();
+        populateQuickLocalities();
+        addPaymentRow(); // Start with one default payment row
+      } catch (err) {
+        alert(err.message);
+      }
+    }
+
+    function populateCustomers(list, selectedId = null) {
+      const select = document.getElementById('customerId');
+      if (list.length === 0) {
+        select.innerHTML = '<option value="">No matching customers. Use Quick-Add above.</option>';
+        return;
+      }
+      select.innerHTML = list.map(c =>
+        `<option value="${c.id}" ${Number(selectedId) === c.id ? 'selected' : ''}>
+          ${c.name} (${c.mobileNo}) - ${c.locality ? c.locality.name : ''}
+        </option>`
+      ).join('');
+
+      if (selectedId) {
+        select.value = selectedId;
+        showCustomerPreview(selectedId);
+      }
+    }
+
+    function filterCustomerSelect() {
+      const q = document.getElementById('customerSearch').value.toLowerCase().trim();
+      const filtered = allCustomers.filter(c =>
+        c.name.toLowerCase().includes(q) ||
+        c.mobileNo.includes(q) ||
+        (c.locality && c.locality.name.toLowerCase().includes(q))
+      );
+      populateCustomers(filtered);
+    }
+
+    document.getElementById('customerId').addEventListener('change', (e) => {
+      showCustomerPreview(e.target.value);
+    });
+
+    function showCustomerPreview(custId) {
+      const cust = allCustomers.find(c => c.id === Number(custId));
+      const box = document.getElementById('selectedCustomerPreview');
+      if (!cust) {
+        box.style.display = 'none';
+        return;
+      }
+      box.style.display = 'block';
+      box.innerHTML = `
+        <strong>${cust.name}</strong> • 📞 ${cust.mobileNo}
+        ${renderDynamicAddress(cust)}
+      `;
+    }
+
+    function populateLots() {
+      const select = document.getElementById('purchaseLotId');
+      if (allLots.length === 0) {
+        select.innerHTML = '<option value="">No Purchase Lots available! Add a lot first.</option>';
+        return;
+      }
+      select.innerHTML = allLots.map(lot =>
+        `<option value="${lot.id}">
+          ${lot.lotCode} (Avail: ${lot.remainingStock}/${lot.totalQty} | ₹${lot.sellPrice})
+        </option>`
+      ).join('');
+
+      // Default to latest lot (first in descending list)
+      onLotChange();
+    }
+
+    function onLotChange() {
+      const lotId = Number(document.getElementById('purchaseLotId').value);
+      const lot = allLots.find(l => l.id === lotId);
+      if (lot) {
+        document.getElementById('unitPrice').value = lot.sellPrice;
+        recalculateOrderTotal();
+      }
+    }
+
+    function addPaymentRow() {
+      const container = document.getElementById('paymentRowsContainer');
+      const today = new Date().toISOString().split('T')[0];
+      const row = document.createElement('div');
+      row.className = 'payment-row';
+      row.style.cssText = 'display:grid; grid-template-columns:1.1fr 1fr 1fr auto; gap:6px; margin-bottom:8px; align-items:center;';
+      row.innerHTML = `
+        <input type="date" class="pay-date" value="${today}" />
+        <select class="pay-mode">
+          <option value="Cash">Cash</option>
+          <option value="GPay">GPay</option>
+          <option value="Bank Transfer">Bank</option>
+        </select>
+        <input type="number" class="pay-amount" min="0" placeholder="₹ Amount" oninput="recalculateOrderTotal()" />
+        <button type="button" class="btn btn-danger btn-sm" onclick="this.parentElement.remove(); recalculateOrderTotal();">✕</button>
+      `;
+      container.appendChild(row);
+    }
+
+    function recalculateOrderTotal() {
+      const qty = Number(document.getElementById('qty').value) || 0;
+      const unitPrice = Number(document.getElementById('unitPrice').value) || 0;
+      const total = qty * unitPrice;
+
+      let paid = 0;
+      document.querySelectorAll('.pay-amount').forEach(inp => {
+        paid += Number(inp.value) || 0;
+      });
+
+      const balance = total - paid;
+      document.getElementById('totalOrderDisplay').textContent = formatINR(total);
+      document.getElementById('totalPaidDisplay').textContent = formatINR(paid);
+      document.getElementById('balanceDueDisplay').textContent = formatINR(balance);
+    }
+
+    // Quick-Add Customer Modal Logic
+    function populateQuickLocalities() {
+      const select = document.getElementById('qcLocality');
+      select.innerHTML = '<option value="">-- Select Locality --</option>' +
+        allLocalities.map(l => `<option value="${l.id}">${l.name}</option>`).join('');
+    }
+
+    function openQuickCustomerModal() {
+      if (allLocalities.length === 0) {
+        alert('Please add at least one Locality in the Masters tab first.');
+        return;
+      }
+      document.getElementById('quickCustomerForm').reset();
+      document.getElementById('quickCustomerModal').classList.add('open');
+    }
+
+    function closeQuickCustomerModal() {
+      document.getElementById('quickCustomerModal').classList.remove('open');
+    }
+
+    document.getElementById('quickCustomerForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const payload = {
+        name: document.getElementById('qcName').value,
+        mobileNo: document.getElementById('qcMobile').value,
+        localityId: document.getElementById('qcLocality').value,
+        addressLine1: document.getElementById('qcAddr1').value,
+        addressLine2: document.getElementById('qcAddr2').value,
+        addressLine3: document.getElementById('qcAddr3').value,
+        addressLine4: document.getElementById('qcAddr4').value,
+      };
+
+      try {
+        const newCust = await apiRequest('/api/customers', 'POST', payload);
+        allCustomers.push(newCust);
+        allCustomers.sort((a, b) => a.name.localeCompare(b.name));
+        document.getElementById('customerSearch').value = '';
+        populateCustomers(allCustomers, newCust.id);
+        closeQuickCustomerModal();
+      } catch (err) {
+        alert(err.message);
+      }
+    });
+
+    // Submit Order
+    document.getElementById('orderForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const customerId = document.getElementById('customerId').value;
+      const purchaseLotId = document.getElementById('purchaseLotId').value;
+
+      if (!customerId) {
+        alert('Please select a customer.');
+        return;
+      }
+
+      const payments = [];
+      document.querySelectorAll('.payment-row').forEach(row => {
+        const amt = Number(row.querySelector('.pay-amount').value);
+        if (amt > 0) {
+          payments.push({
+            paymentDate: row.querySelector('.pay-date').value,
+            mode: row.querySelector('.pay-mode').value,
+            amount: amt,
+          });
+        }
+      });
+
+      const payload = {
+        customerId,
+        purchaseLotId,
+        qty: document.getElementById('qty').value,
+        unitPrice: document.getElementById('unitPrice').value,
+        orderDate: document.getElementById('orderDate').value,
+        deliveryDate: document.getElementById('deliveryDate').value || null,
+        deliveryRound: document.getElementById('deliveryRound').value || null,
+        payments,
+      };
+
+      try {
+        await apiRequest('/api/orders', 'POST', payload);
+        window.location.href = '/index.html';
+      } catch (err) {
+        alert(err.message);
+      }
+    });
+
+    initOrderPage();
+  </script>
+</body>
+</html>

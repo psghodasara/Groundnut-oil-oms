@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Purchase Lots & Expenses - Groundnut Oil OMS</title>
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+  <header class="app-header">
+    <h1>🛢️ Purchase Lots & Expenses</h1>
+    <button class="btn btn-sm" style="background:#fff; color:#b45309;" onclick="openLotModal()">+ New Lot</button>
+  </header>
+
+  <main class="container">
+    <div id="lotsList">
+      <p class="text-muted">Loading purchase lots...</p>
+    </div>
+  </main>
+
+  <!-- Create / Edit Purchase Lot Modal -->
+  <div class="modal-backdrop" id="lotModal">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h3 id="lotModalTitle">Add Purchase Lot</h3>
+        <button class="close-btn" onclick="closeLotModal()">×</button>
+      </div>
+      <form id="lotForm">
+        <input type="hidden" id="lotId" />
+        <div class="form-row">
+          <div class="form-group">
+            <label>Lot Code *</label>
+            <input type="text" id="lotCode" placeholder="e.g. NOV26-Lot1" required />
+          </div>
+          <div class="form-group">
+            <label>Purchase Date *</label>
+            <input type="date" id="purchaseDate" required />
+          </div>
+        </div>
+        <div class="form-group">
+          <label>Total Quantity (Units / Tins) *</label>
+          <input type="number" id="totalQty" min="1" placeholder="e.g. 100" required />
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>Base Buy Price / Unit (₹) *</label>
+            <input type="number" id="buyPrice" min="1" placeholder="e.g. 2400" required />
+          </div>
+          <div class="form-group">
+            <label>Default Sell Price / Unit (₹) *</label>
+            <input type="number" id="sellPrice" min="1" placeholder="e.g. 2700" required />
+          </div>
+        </div>
+        <button type="submit" class="btn btn-primary btn-block mt-2">Save Purchase Lot</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Add Expense Modal -->
+  <div class="modal-backdrop" id="expenseModal">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h3>Add Expense (<span id="expenseLotLabel"></span>)</h3>
+        <button class="close-btn" onclick="closeExpenseModal()">×</button>
+      </div>
+      <form id="expenseForm">
+        <input type="hidden" id="expenseLotId" />
+        <div class="form-group">
+          <label>Expense Description *</label>
+          <input type="text" id="expenseDesc" placeholder="e.g. Unloading Labor, Transport" required />
+        </div>
+        <div class="form-group">
+          <label>Amount (₹) *</label>
+          <input type="number" id="expenseAmount" min="1" placeholder="e.g. 1500" required />
+        </div>
+        <button type="submit" class="btn btn-primary btn-block mt-2">Add Expense</button>
+      </form>
+    </div>
+  </div>
+
+  <script src="/js/common.js"></script>
+  <script>
+    renderBottomNav('lots');
+    let allLots = [];
+
+    async function loadLots() {
+      try {
+        allLots = await apiRequest('/api/lots');
+        const container = document.getElementById('lotsList');
+
+        if (allLots.length === 0) {
+          container.innerHTML = '<div class="card text-muted">No purchase lots found. Tap "+ New Lot" to add your first batch.</div>';
+          return;
+        }
+
+        container.innerHTML = allLots.map(lot => {
+          const expensesHtml = lot.expenses.length > 0
+            ? lot.expenses.map(exp => `
+                <div class="flex-between" style="padding:4px 0; border-bottom:1px dashed #e2e8f0; font-size:0.85rem;">
+                  <span>${exp.description}</span>
+                  <span>
+                    <strong>${formatINR(exp.amount)}</strong>
+                    <button class="btn btn-danger btn-sm" style="padding:2px 6px; margin-left:6px;" onclick="deleteExpense(${exp.id})">✕</button>
+                  </span>
+                </div>
+              `).join('')
+            : '<p class="text-muted" style="font-size:0.82rem;">No extra expenses added.</p>';
+
+          return `
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <div class="card-title">${lot.lotCode}</div>
+                  <div class="text-muted">Date: ${formatDateDDMMYYYY(lot.purchaseDate)}</div>
+                </div>
+                <div style="text-align:right;">
+                  <span class="badge ${lot.remainingStock > 0 ? 'badge-success' : 'badge-danger'}">
+                    Stock: ${lot.remainingStock} / ${lot.totalQty}
+                  </span>
+                  <div class="mt-1">
+                    <button class="btn btn-secondary btn-sm" onclick="editLot(${lot.id})">Edit</button>
+                  </div>
+                </div>
+              </div>
+
+              <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; background:#f8fafc; padding:10px; border-radius:8px; font-size:0.86rem; margin-bottom:10px;">
+                <div>Base Buy: <strong>${formatINR(lot.buyPrice)}</strong></div>
+                <div>Sell Price: <strong>${formatINR(lot.sellPrice)}</strong></div>
+                <div>Expenses: <strong>${formatINR(lot.totalExpenses)}</strong></div>
+                <div>True Cost/Unit: <strong style="color:#b45309;">${formatINR(lot.trueCostPerUnit)}</strong></div>
+                <div>Total Landed: <strong>${formatINR(lot.totalLandedCost)}</strong></div>
+                <div>Net Profit: <strong style="color:${lot.netProfit >= 0 ? '#16a34a' : '#dc2626'};">${formatINR(lot.netProfit)}</strong></div>
+              </div>
+
+              <div>
+                <div class="flex-between mb-2">
+                  <strong style="font-size:0.88rem;">Lot Expenses</strong>
+                  <button class="btn btn-secondary btn-sm" onclick="openExpenseModal(${lot.id}, '${lot.lotCode}')">+ Add Expense</button>
+                </div>
+                ${expensesHtml}
+              </div>
+            </div>
+          `;
+        }).join('');
+      } catch (err) {
+        alert(err.message);
+      }
+    }
+
+    function openLotModal() {
+      document.getElementById('lotModalTitle').textContent = 'Add Purchase Lot';
+      document.getElementById('lotForm').reset();
+      document.getElementById('lotId').value = '';
+      document.getElementById('purchaseDate').value = new Date().toISOString().split('T')[0];
+      document.getElementById('lotModal').classList.add('open');
+    }
+
+    function editLot(id) {
+      const lot = allLots.find(l => l.id === id);
+      if (!lot) return;
+      document.getElementById('lotModalTitle').textContent = 'Edit Purchase Lot';
+      document.getElementById('lotId').value = lot.id;
+      document.getElementById('lotCode').value = lot.lotCode;
+      document.getElementById('purchaseDate').value = formatDateInput(lot.purchaseDate);
+      document.getElementById('totalQty').value = lot.totalQty;
+      document.getElementById('buyPrice').value = lot.buyPrice;
+      document.getElementById('sellPrice').value = lot.sellPrice;
+      document.getElementById('lotModal').classList.add('open');
+    }
+
+    function closeLotModal() {
+      document.getElementById('lotModal').classList.remove('open');
+    }
+
+    document.getElementById('lotForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const id = document.getElementById('lotId').value;
+      const payload = {
+        lotCode: document.getElementById('lotCode').value,
+        purchaseDate: document.getElementById('purchaseDate').value,
+        totalQty: document.getElementById('totalQty').value,
+        buyPrice: document.getElementById('buyPrice').value,
+        sellPrice: document.getElementById('sellPrice').value,
+      };
+
+      try {
+        if (id) {
+          await apiRequest(`/api/lots/${id}`, 'PUT', payload);
+        } else {
+          await apiRequest('/api/lots', 'POST', payload);
+        }
+        closeLotModal();
+        loadLots();
+      } catch (err) {
+        alert(err.message);
+      }
+    });
+
+    function openExpenseModal(lotId, lotCode) {
+      document.getElementById('expenseForm').reset();
+      document.getElementById('expenseLotId').value = lotId;
+      document.getElementById('expenseLotLabel').textContent = lotCode;
+      document.getElementById('expenseModal').classList.add('open');
+    }
+
+    function closeExpenseModal() {
+      document.getElementById('expenseModal').classList.remove('open');
+    }
+
+    document.getElementById('expenseForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const lotId = document.getElementById('expenseLotId').value;
+      const payload = {
+        description: document.getElementById('expenseDesc').value,
+        amount: document.getElementById('expenseAmount').value,
+      };
+      try {
+        await apiRequest(`/api/lots/${lotId}/expenses`, 'POST', payload);
+        closeExpenseModal();
+        loadLots();
+      } catch (err) {
+        alert(err.message);
+      }
+    });
+
+    async function deleteExpense(expenseId) {
+      if (!confirm('Delete this expense?')) return;
+      try {
+        await apiRequest(`/api/expenses/${expenseId}`, 'DELETE');
+        loadLots();
+      } catch (err) {
+        alert(err.message);
+      }
+    }
+
+    loadLots();
+  </script>
+</body>
+</html>

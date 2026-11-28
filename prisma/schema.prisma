@@ -1,0 +1,70 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Locality {
+  id        Int        @id @default(autoincrement())
+  name      String     @unique
+  customers Customer[]
+}
+
+model Customer {
+  id           Int      @id @default(autoincrement())
+  name         String
+  mobileNo     String   @unique
+  addressLine1 String?
+  addressLine2 String?
+  addressLine3 String?
+  addressLine4 String?
+  localityId   Int
+  locality     Locality @relation(fields: [localityId], references: [id])
+  orders       Order[]
+}
+
+model PurchaseLot {
+  id           Int               @id @default(autoincrement())
+  lotCode      String            @unique
+  purchaseDate DateTime          @default(now())
+  totalQty     Int
+  buyPrice     Int
+  sellPrice    Int
+  expenses     PurchaseExpense[]
+  orders       Order[]
+}
+
+model PurchaseExpense {
+  id            Int         @id @default(autoincrement())
+  purchaseLotId Int
+  purchaseLot   PurchaseLot @relation(fields: [purchaseLotId], references: [id], onDelete: Cascade)
+  description   String
+  amount        Int
+}
+
+model Order {
+  id             Int            @id @default(autoincrement())
+  customerId     Int
+  customer       Customer       @relation(fields: [customerId], references: [id])
+  purchaseLotId  Int
+  purchaseLot    PurchaseLot    @relation(fields: [purchaseLotId], references: [id])
+  qty            Int
+  unitPrice      Int
+  orderDate      DateTime       @default(now())
+  deliveryDate   DateTime?
+  deliveryRound  Int?
+  deliveryStatus String         @default("Pending")
+  payments       OrderPayment[]
+}
+
+model OrderPayment {
+  id          Int      @id @default(autoincrement())
+  orderId     Int
+  order       Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  paymentDate DateTime @default(now())
+  mode        String
+  amount      Int
+}

@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Customer & Locality Masters - Groundnut Oil OMS</title>
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+  <header class="app-header">
+    <h1>👥 Customers & Localities</h1>
+  </header>
+
+  <main class="container">
+    <div class="tabs">
+      <button class="tab-btn active" id="tabCustomersBtn" onclick="switchTab('customers')">Customers</button>
+      <button class="tab-btn" id="tabLocalitiesBtn" onclick="switchTab('localities')">Localities</button>
+    </div>
+
+    <!-- CUSTOMERS SECTION -->
+    <section id="customersSection">
+      <div class="flex-between mb-2">
+        <input type="text" id="customerSearch" placeholder="Search name, mobile, or locality..." oninput="renderCustomers()" />
+        <button class="btn btn-primary" style="white-space:nowrap;" onclick="openCustomerModal()">+ Customer</button>
+      </div>
+      <div id="customersList">
+        <p class="text-muted">Loading customers...</p>
+      </div>
+    </section>
+
+    <!-- LOCALITIES SECTION -->
+    <section id="localitiesSection" style="display:none;">
+      <form id="localityForm" class="card">
+        <input type="hidden" id="localityId" />
+        <label id="localityFormLabel">Add New Locality</label>
+        <div class="flex-between">
+          <input type="text" id="localityName" placeholder="e.g. Satellite, Bopal, Navrangpura" required />
+          <button type="submit" class="btn btn-primary" id="localitySaveBtn">Add</button>
+          <button type="button" class="btn btn-secondary" id="localityCancelBtn" style="display:none;" onclick="resetLocalityForm()">Cancel</button>
+        </div>
+      </form>
+      <div id="localitiesList">
+        <p class="text-muted">Loading localities...</p>
+      </div>
+    </section>
+  </main>
+
+  <!-- Add / Edit Customer Modal -->
+  <div class="modal-backdrop" id="customerModal">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h3 id="customerModalTitle">Add Customer</h3>
+        <button class="close-btn" onclick="closeCustomerModal()">×</button>
+      </div>
+      <form id="customerForm">
+        <input type="hidden" id="customerId" />
+        <div class="form-group">
+          <label>Customer Name *</label>
+          <input type="text" id="custName" placeholder="Full Name" required />
+        </div>
+        <div class="form-group">
+          <label>Mobile Number *</label>
+          <input type="tel" id="custMobile" placeholder="10-digit Mobile Number" required />
+        </div>
+        <div class="form-group">
+          <label>Locality *</label>
+          <select id="custLocality" required>
+            <option value="">-- Select Locality --</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Address Line 1 (Optional)</label>
+          <input type="text" id="addr1" placeholder="Flat / House No., Building" />
+        </div>
+        <div class="form-group">
+          <label>Address Line 2 (Optional)</label>
+          <input type="text" id="addr2" placeholder="Society / Street Name" />
+        </div>
+        <div class="form-group">
+          <label>Address Line 3 (Optional)</label>
+          <input type="text" id="addr3" placeholder="Landmark" />
+        </div>
+        <div class="form-group">
+          <label>Address Line 4 (Optional)</label>
+          <input type="text" id="addr4" placeholder="Area / Pin Code" />
+        </div>
+        <button type="submit" class="btn btn-primary btn-block mt-2">Save Customer</button>
+      </form>
+    </div>
+  </div>
+
+  <script src="/js/common.js"></script>
+  <script>
+    renderBottomNav('masters');
+    let allLocalities = [];
+    let allCustomers = [];
+
+    function switchTab(tab) {
+      const isCust = tab === 'customers';
+      document.getElementById('customersSection').style.display = isCust ? 'block' : 'none';
+      document.getElementById('localitiesSection').style.display = isCust ? 'none' : 'block';
+      document.getElementById('tabCustomersBtn').classList.toggle('active', isCust);
+      document.getElementById('tabLocalitiesBtn').classList.toggle('active', !isCust);
+    }
+
+    async function loadData() {
+      try {
+        [allLocalities, allCustomers] = await Promise.all([
+          apiRequest('/api/localities'),
+          apiRequest('/api/customers')
+        ]);
+        populateLocalityDropdown();
+        renderLocalities();
+        renderCustomers();
+      } catch (err) {
+        alert(err.message);
+      }
+    }
+
+    function populateLocalityDropdown() {
+      const select = document.getElementById('custLocality');
+      select.innerHTML = '<option value="">-- Select Locality --</option>' +
+        allLocalities.map(l => `<option value="${l.id}">${l.name}</option>`).join('');
+    }
+
+    function renderLocalities() {
+      const list = document.getElementById('localitiesList');
+      if (allLocalities.length === 0) {
+        list.innerHTML = '<div class="card text-muted">No localities added yet. Add a locality above first.</div>';
+        return;
+      }
+      list.innerHTML = allLocalities.map(loc => `
+        <div class="card flex-between">
+          <strong>${loc.name}</strong>
+          <button class="btn btn-secondary btn-sm" onclick="editLocality(${loc.id}, '${loc.name.replace(/'/g, "\\'")}')">Edit</button>
+        </div>
+      `).join('');
+    }
+
+    function editLocality(id, name) {
+      document.getElementById('localityId').value = id;
+      document.getElementById('localityName').value = name;
+      document.getElementById('localityFormLabel').textContent = 'Edit Locality';
+      document.getElementById('localitySaveBtn').textContent = 'Update';
+      document.getElementById('localityCancelBtn').style.display = 'inline-flex';
+    }
+
+    function resetLocalityForm() {
+      document.getElementById('localityId').value = '';
+      document.getElementById('localityName').value = '';
+      document.getElementById('localityFormLabel').textContent = 'Add New Locality';
+      document.getElementById('localitySaveBtn').textContent = 'Add';
+      document.getElementById('localityCancelBtn').style.display = 'none';
+    }
+
+    document.getElementById('localityForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const id = document.getElementById('localityId').value;
+      const name = document.getElementById('localityName').value;
+      try {
+        if (id) {
+          await apiRequest(`/api/localities/${id}`, 'PUT', { name });
+        } else {
+          await apiRequest('/api/localities', 'POST', { name });
+        }
+        resetLocalityForm();
+        loadData();
+      } catch (err) {
+        alert(err.message);
+      }
+    });
+
+    function renderCustomers() {
+      const q = document.getElementById('customerSearch').value.toLowerCase().trim();
+      const filtered = allCustomers.filter(c =>
+        c.name.toLowerCase().includes(q) ||
+        c.mobileNo.includes(q) ||
+        (c.locality && c.locality.name.toLowerCase().includes(q))
+      );
+
+      const list = document.getElementById('customersList');
+      if (filtered.length === 0) {
+        list.innerHTML = '<div class="card text-muted">No matching customers found.</div>';
+        return;
+      }
+
+      list.innerHTML = filtered.map(c => `
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <div class="card-title">${c.name}</div>
+              <a href="tel:${c.mobileNo}" style="color:#2563eb; font-weight:600; font-size:0.9rem; text-decoration:none;">📞 ${c.mobileNo}</a>
+            </div>
+            <button class="btn btn-secondary btn-sm" onclick="editCustomer(${c.id})">Edit</button>
+          </div>
+          ${renderDynamicAddress(c)}
+        </div>
+      `).join('');
+    }
+
+    function openCustomerModal() {
+      if (allLocalities.length === 0) {
+        alert('Please add at least one Locality first in the Localities tab.');
+        switchTab('localities');
+        return;
+      }
+      document.getElementById('customerModalTitle').textContent = 'Add Customer';
+      document.getElementById('customerForm').reset();
+      document.getElementById('customerId').value = '';
+      document.getElementById('customerModal').classList.add('open');
+    }
+
+    function editCustomer(id) {
+      const c = allCustomers.find(cust => cust.id === id);
+      if (!c) return;
+      document.getElementById('customerModalTitle').textContent = 'Edit Customer';
+      document.getElementById('customerId').value = c.id;
+      document.getElementById('custName').value = c.name;
+      document.getElementById('custMobile').value = c.mobileNo;
+      document.getElementById('custLocality').value = c.localityId;
+      document.getElementById('addr1').value = c.addressLine1 || '';
+      document.getElementById('addr2').value = c.addressLine2 || '';
+      document.getElementById('addr3').value = c.addressLine3 || '';
+      document.getElementById('addr4').value = c.addressLine4 || '';
+      document.getElementById('customerModal').classList.add('open');
+    }
+
+    function closeCustomerModal() {
+      document.getElementById('customerModal').classList.remove('open');
+    }
+
+    document.getElementById('customerForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const id = document.getElementById('customerId').value;
+      const payload = {
+        name: document.getElementById('custName').value,
+        mobileNo: document.getElementById('custMobile').value,
+        localityId: document.getElementById('custLocality').value,
+        addressLine1: document.getElementById('addr1').value,
+        addressLine2: document.getElementById('addr2').value,
+        addressLine3: document.getElementById('addr3').value,
+        addressLine4: document.getElementById('addr4').value,
+      };
+
+      try {
+        if (id) {
+          await apiRequest(`/api/customers/${id}`, 'PUT', payload);
+        } else {
+          await apiRequest('/api/customers', 'POST', payload);
+        }
+        closeCustomerModal();
+        loadData();
+      } catch (err) {
+        alert(err.message);
+      }
+    });
+
+    loadData();
+  </script>
+</body>
+</html>

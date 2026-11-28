@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dashboard - Groundnut Oil OMS</title>
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+  <header class="app-header">
+    <h1>🥜 Groundnut Oil OMS</h1>
+    <a href="/add-order.html" class="btn btn-sm" style="background:#fff; color:#b45309;">+ New Order</a>
+  </header>
+
+  <main class="container">
+    <!-- KPI SUMMARY CARDS -->
+    <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:14px;">
+      <div class="card" style="margin:0; border-left:4px solid #d97706;">
+        <div class="text-muted" style="font-size:0.78rem;">Latest Lot Stock (<span id="kpiLotCode">-</span>)</div>
+        <div id="kpiLotStock" style="font-size:1.3rem; font-weight:800; color:#b45309;">0 Units</div>
+      </div>
+      <div class="card" style="margin:0; border-left:4px solid #2563eb;">
+        <div class="text-muted" style="font-size:0.78rem;">Pending Deliveries</div>
+        <div id="kpiPendingDeliveries" style="font-size:1.3rem; font-weight:800; color:#1d4ed8;">0</div>
+      </div>
+      <div class="card" style="margin:0; border-left:4px solid #dc2626;">
+        <div class="text-muted" style="font-size:0.78rem;">Pending Collection</div>
+        <div id="kpiPendingCollection" style="font-size:1.3rem; font-weight:800; color:#dc2626;">₹0</div>
+      </div>
+      <div class="card" style="margin:0; border-left:4px solid #16a34a;">
+        <div class="text-muted" style="font-size:0.78rem;">Total Orders</div>
+        <div id="kpiTotalOrders" style="font-size:1.3rem; font-weight:800; color:#15803d;">0</div>
+      </div>
+    </div>
+
+    <!-- COLLAPSIBLE FILTER BAR -->
+    <div class="card" style="padding:10px 12px;">
+      <div class="flex-between" style="cursor:pointer;" onclick="toggleFilterBox()">
+        <strong style="font-size:0.9rem;">🔍 Filter Orders ▾</strong>
+        <button type="button" class="btn btn-secondary btn-sm" onclick="event.stopPropagation(); resetFilters();">Reset</button>
+      </div>
+      <div id="filterControls" style="display:none; margin-top:10px; padding-top:8px; border-top:1px dashed var(--border);">
+        <div class="form-row">
+          <div class="form-group" style="margin-bottom:8px;">
+            <label style="font-size:0.78rem;">Delivery Date</label>
+            <input type="date" id="filterDate" onchange="renderOrders()" />
+          </div>
+          <div class="form-group" style="margin-bottom:8px;">
+            <label style="font-size:0.78rem;">Delivery Round</label>
+            <select id="filterRound" onchange="renderOrders()">
+              <option value="">All Rounds</option>
+              <option value="unassigned">Unassigned</option>
+              <option value="1">Round 1</option>
+              <option value="2">Round 2</option>
+              <option value="3">Round 3</option>
+              <option value="4">Round 4</option>
+              <option value="5">Round 5</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group" style="margin-bottom:0;">
+            <label style="font-size:0.78rem;">Locality</label>
+            <select id="filterLocality" onchange="renderOrders()">
+              <option value="">All Localities</option>
+            </select>
+          </div>
+          <div class="form-group" style="margin-bottom:0;">
+            <label style="font-size:0.78rem;">Payment Status</label>
+            <select id="filterPayment" onchange="renderOrders()">
+              <option value="">All Statuses</option>
+              <option value="Unpaid">Unpaid</option>
+              <option value="Partial">Partial</option>
+              <option value="Paid">Paid</option>
+            </select>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ORDERS LIST -->
+    <div id="ordersList">
+      <p class="text-muted">Loading orders...</p>
+    </div>
+  </main>
+
+  <!-- ADD PAYMENT MODAL -->
+  <div class="modal-backdrop" id="paymentModal">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h3>Record Payment</h3>
+        <button class="close-btn" onclick="closePaymentModal()">×</button>
+      </div>
+      <div id="paymentModalInfo" class="mb-2" style="background:#f8fafc; padding:10px; border-radius:8px; font-size:0.88rem;"></div>
+      <form id="addPaymentForm">
+        <input type="hidden" id="payOrderId" />
+        <div class="form-group">
+          <label>Payment Date *</label>
+          <input type="date" id="modalPayDate" required />
+        </div>
+        <div class="form-group">
+          <label>Payment Mode *</label>
+          <select id="modalPayMode" required>
+            <option value="Cash">Cash</option>
+            <option value="GPay">GPay</option>
+            <option value="Bank Transfer">Bank Transfer</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Amount Received (₹) *</label>
+          <input type="number" id="modalPayAmount" min="1" required />
+        </div>
+        <button type="submit" class="btn btn-success btn-block mt-2">Save Payment</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- EDIT ORDER MODAL -->
+  <div class="modal-backdrop" id="editOrderModal">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h3>Edit Order #<span id="editOrderLabel"></span></h3>
+        <button class="close-btn" onclick="closeEditOrderModal()">×</button>
+      </div>
+      <form id="editOrderForm">
+        <input type="hidden" id="editOrderId" />
+        <div class="form-group">
+          <label>Purchase Lot *</label>
+          <select id="editPurchaseLotId" required></select>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>Quantity *</label>
+            <input type="number" id="editQty" min="1" required />
+          </div>
+          <div class="form-group">
+            <label>Unit Price (₹) *</label>
+            <input type="number" id="editUnitPrice" min="1" required />
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>Order Date *</label>
+            <input type="date" id="editOrderDate" required />
+          </div>
+          <div class="form-group">
+            <label>Delivery Date</label>
+            <input type="date" id="editDeliveryDate" />
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>Delivery Round</label>
+            <select id="editDeliveryRound">
+              <option value="">-- Unassigned --</option>
+              <option value="1">Round 1</option>
+              <option value="2">Round 2</option>
+              <option value="3">Round 3</option>
+              <option value="4">Round 4</option>
+              <option value="5">Round 5</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Delivery Status</label>
+            <select id="editDeliveryStatus">
+              <option value="Pending">Pending</option>
+              <option value="Delivered">Delivered</option>
+            </select>
+          </div>
+        </div>
+        <button type="submit" class="btn btn-primary btn-block mt-2">Update Order</button>
+      </form>
+    </div>
+  </div>
+
+  <script src="/js/common.js"></script>
+  <script>
+    renderBottomNav('dashboard');
+    let allOrders = [];
+    let allLocalities = [];
+    let allLots = [];
+
+    function openEditOrderModal(orderId) {
+      const order = allOrders.find(o => o.id === orderId);
+      if (!order) return;
+
+      document.getElementById('editOrderLabel').textContent = order.id;
+      document.getElementById('editOrderId').value = order.id;
+
+      const lotSelect = document.getElementById('editPurchaseLotId');
+      lotSelect.innerHTML = allLots.map(l =>
+        `<option value="${l.id}">${l.lotCode}</option>`
+      ).join('');
+      lotSelect.value = order.purchaseLotId;
+
+      document.getElementById('editQty').value = order.qty;
+      document.getElementById('editUnitPrice').value = order.unitPrice;
+      document.getElementById('editOrderDate').value = formatDateInput(order.orderDate);
+      document.getElementById('editDeliveryDate').value = formatDateInput(order.deliveryDate);
+      document.getElementById('editDeliveryRound').value = order.deliveryRound || '';
+      document.getElementById('editDeliveryStatus').value = order.deliveryStatus;
+
+      document.getElementById('editOrderModal').classList.add('open');
+    }
+
+    function closeEditOrderModal() {
+      document.getElementById('editOrderModal').classList.remove('open');
+    }
+
+    document.getElementById('editOrderForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const orderId = document.getElementById('editOrderId').value;
+      const payload = {
+        purchaseLotId: document.getElementById('editPurchaseLotId').value,
+        qty: document.getElementById('editQty').value,
+        unitPrice: document.getElementById('editUnitPrice').value,
+        orderDate: document.getElementById('editOrderDate').value,
+        deliveryDate: document.getElementById('editDeliveryDate').value || null,
+        deliveryRound: document.getElementById('editDeliveryRound').value || null,
+        deliveryStatus: document.getElementById('editDeliveryStatus').value,
+      };
+
+      try {
+        await apiRequest(`/api/orders/${orderId}`, 'PUT', payload);
+        closeEditOrderModal();
+        loadDashboard();
+      } catch (err) {
+        alert(err.message);
+      }
+    });
+
+    async function deleteOrder(orderId) {
+      if (!confirm(`Delete Order #${orderId}? This will remove its payments and restore lot stock.`)) return;
+      try {
+        await apiRequest(`/api/orders/${orderId}`, 'DELETE');
+        loadDashboard();
+      } catch (err) {
+        alert(err.message);
+      }
+    }
+
+    async function loadDashboard() {
+      try {
+        const [summary, orders, localities, lots] = await Promise.all([
+          apiRequest('/api/dashboard-summary'),
+          apiRequest('/api/orders'),
+          apiRequest('/api/localities'),
+          apiRequest('/api/lots'),
+        ]);
+
+        allLots = lots;
+
+        document.getElementById('kpiLotCode').textContent = summary.latestLotCode;
+        document.getElementById('kpiLotStock').textContent = `${summary.latestLotStock} Units`;
+        document.getElementById('kpiPendingDeliveries').textContent = `${summary.pendingDeliveries} (${summary.pendingDeliveryQty || 0} Units)`;
+        document.getElementById('kpiPendingCollection').textContent = formatINR(summary.pendingCollection);
+        document.getElementById('kpiTotalOrders').textContent = `${summary.totalOrders} (${summary.totalOrderQty || 0} Units)`;
+        allOrders = orders;
+        allLocalities = localities;
+
+        const locSelect = document.getElementById('filterLocality');
+        const currentLoc = locSelect.value;
+        locSelect.innerHTML = '<option value="">All Localities</option>' +
+          allLocalities.map(l => `<option value="${l.id}">${l.name}</option>`).join('');
+        locSelect.value = currentLoc;
+
+        renderOrders();
+      } catch (err) {
+        alert(err.message);
+      }
+    }
+
+    function resetFilters() {
+      document.getElementById('filterDate').value = '';
+      document.getElementById('filterRound').value = '';
+      document.getElementById('filterLocality').value = '';
+      document.getElementById('filterPayment').value = '';
+      renderOrders();
+    }
+
+    function renderOrders() {
+      const fDate = document.getElementById('filterDate').value;
+      const fRound = document.getElementById('filterRound').value;
+      const fLoc = document.getElementById('filterLocality').value;
+      const fPay = document.getElementById('filterPayment').value;
+
+      const filtered = allOrders.filter(o => {
+        if (fDate) {
+          const dStr = o.deliveryDate ? formatDateInput(o.deliveryDate) : '';
+          if (dStr !== fDate) return false;
+        }
+        if (fRound) {
+          if (fRound === 'unassigned' && o.deliveryRound !== null) return false;
+          if (fRound !== 'unassigned' && String(o.deliveryRound) !== fRound) return false;
+        }
+        if (fLoc && String(o.customer.localityId) !== fLoc) return false;
+        if (fPay && o.paymentStatus !== fPay) return false;
+        return true;
+      });
+
+      const container = document.getElementById('ordersList');
+      if (filtered.length === 0) {
+        container.innerHTML = '<div class="card text-muted">No orders match the selected filters.</div>';
+        return;
+      }
+
+      container.innerHTML = filtered.map(o => {
+        const payBadgeClass =
+          o.paymentStatus === 'Paid' ? 'badge-success' :
+          o.paymentStatus === 'Partial' ? 'badge-warning' : 'badge-danger';
+
+        const delBadgeClass = o.deliveryStatus === 'Delivered' ? 'badge-success' : 'badge-info';
+
+        const paymentsHistory = o.payments.length > 0
+          ? `<div style="margin-top:6px; font-size:0.8rem; color:#475569;">
+              <strong>Payments:</strong> ${o.payments.map(p => `${formatINR(p.amount)} (${p.mode} on ${formatDateDDMMYYYY(p.paymentDate)})`).join(', ')}
+            </div>`
+          : '';
+
+        return `
+          <div class="card" style="padding:10px 12px; margin-bottom:8px;">
+            <!-- COMPACT SINGLE-LINE SUMMARY HEADER (TAP TO EXPAND) -->
+            <div class="flex-between" style="cursor:pointer; user-select:none;" onclick="toggleOrderCard(${o.id})">
+              <div style="font-weight:700; font-size:0.95rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
+                ${o.customer.name}
+              </div>
+              <div style="display:flex; align-items:center; gap:8px; flex-shrink:0;">
+                <span class="badge badge-info">${o.qty} Units</span>
+                <span class="text-muted" style="font-size:0.82rem;">${formatDateDDMMYYYY(o.orderDate)}</span>
+                <span id="chevron_${o.id}" style="color:var(--text-muted); font-size:0.85rem;">▾</span>
+              </div>
+            </div>
+
+            <!-- EXPANDABLE ORDER DETAILS -->
+            <div id="orderDetails_${o.id}" style="display:none; margin-top:10px; padding-top:10px; border-top:1px dashed var(--border);">
+              <div class="flex-between" style="margin-bottom:6px;">
+                <div>
+                  <span class="text-muted" style="font-size:0.82rem;">Order #${o.id} • </span>
+                  <a href="tel:${o.customer.mobileNo}" style="color:#2563eb; font-weight:600; font-size:0.88rem; text-decoration:none;">📞 ${o.customer.mobileNo}</a>
+                </div>
+                <div>
+                  <span class="badge ${delBadgeClass}">${o.deliveryStatus}</span>
+                  <span class="badge ${payBadgeClass}">${o.paymentStatus}</span>
+                </div>
+              </div>
+
+              ${renderDynamicAddress(o.customer)}
+
+              <div style="background:#f8fafc; padding:8px 10px; border-radius:8px; margin-top:8px; font-size:0.85rem;">
+                <div class="flex-between">
+                  <span>Lot: <strong>${o.purchaseLot.lotCode}</strong></span>
+                  <span>Qty: <strong>${o.qty} × ${formatINR(o.unitPrice)} = ${formatINR(o.totalAmount)}</strong></span>
+                </div>
+                <div class="flex-between mt-1">
+                  <span>Order: ${formatDateDDMMYYYY(o.orderDate)} | Del: <strong>${formatDateDDMMYYYY(o.deliveryDate)}</strong></span>
+                  <span>Round: <strong>${o.deliveryRound ? 'Round ' + o.deliveryRound : 'Unassigned'}</strong></span>
+                </div>
+                <div class="flex-between mt-1">
+                  <span>Paid: <strong style="color:#16a34a;">${formatINR(o.totalPaid)}</strong></span>
+                  <span>Balance Due: <strong style="color:${o.balanceDue > 0 ? '#dc2626' : '#16a34a'};">${formatINR(o.balanceDue)}</strong></span>
+                </div>
+                ${paymentsHistory}
+              </div>
+
+              <div class="flex-between mt-2" style="flex-wrap:wrap;">
+                <div style="display:flex; gap:6px;">
+                  ${o.deliveryStatus === 'Pending'
+                    ? `<button class="btn btn-success btn-sm" onclick="markDelivered(${o.id})">✓ Delivered</button>`
+                    : `<span class="text-muted" style="font-size:0.8rem; align-self:center;">✓ Delivered</span>`
+                  }
+                  ${o.balanceDue > 0
+                    ? `<button class="btn btn-primary btn-sm" onclick="openPaymentModal(${o.id})">+ Payment</button>`
+                    : ''
+                  }
+                </div>
+                <div style="display:flex; gap:6px;">
+                  <button class="btn btn-secondary btn-sm" onclick="openEditOrderModal(${o.id})">Edit</button>
+                  <button class="btn btn-danger btn-sm" onclick="deleteOrder(${o.id})">Delete</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function toggleOrderCard(orderId) {
+      const details = document.getElementById(`orderDetails_${orderId}`);
+      const chevron = document.getElementById(`chevron_${orderId}`);
+      const isHidden = details.style.display === 'none';
+      details.style.display = isHidden ? 'block' : 'none';
+      chevron.textContent = isHidden ? '▴' : '▾';
+    }
+
+    async function markDelivered(orderId) {
+      if (!confirm('Mark this order as Delivered?')) return;
+      try {
+        await apiRequest(`/api/orders/${orderId}/deliver`, 'PATCH', {
+          deliveryStatus: 'Delivered',
+          deliveryDate: new Date().toISOString().split('T')[0],
+        });
+        loadDashboard();
+      } catch (err) {
+        alert(err.message);
+      }
+    }
+
+    function openPaymentModal(orderId) {
+      const order = allOrders.find(o => o.id === orderId);
+      if (!order) return;
+      document.getElementById('payOrderId').value = order.id;
+      document.getElementById('modalPayDate').value = new Date().toISOString().split('T')[0];
+      document.getElementById('modalPayAmount').value = order.balanceDue;
+      document.getElementById('paymentModalInfo').innerHTML = `
+        <strong>#${order.id} - ${order.customer.name}</strong><br/>
+        Total: ${formatINR(order.totalAmount)} | Paid: ${formatINR(order.totalPaid)} | <strong>Due: ${formatINR(order.balanceDue)}</strong>
+      `;
+      document.getElementById('paymentModal').classList.add('open');
+    }
+
+    function closePaymentModal() {
+      document.getElementById('paymentModal').classList.remove('open');
+    }
+
+    function toggleFilterBox() {
+      const box = document.getElementById('filterControls');
+      box.style.display = box.style.display === 'none' ? 'block' : 'none';
+    }
+
+    document.getElementById('addPaymentForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const orderId = document.getElementById('payOrderId').value;
+      const payload = {
+        paymentDate: document.getElementById('modalPayDate').value,
+        mode: document.getElementById('modalPayMode').value,
+        amount: document.getElementById('modalPayAmount').value,
+      };
+
+      try {
+        await apiRequest(`/api/orders/${orderId}/payments`, 'POST', payload);
+        closePaymentModal();
+        loadDashboard();
+      } catch (err) {
+        alert(err.message);
+      }
+    });
+
+    loadDashboard();
+  </script>
+</body>
+</html>
