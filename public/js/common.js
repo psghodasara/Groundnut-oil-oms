@@ -59,23 +59,23 @@ function renderDynamicAddress(customer) {
 function renderBottomNav(activePage) {
   const navHtml = `
     <nav class="bottom-nav">
-      <a href="/index.html" class="nav-item ${activePage === 'dashboard' ? 'active' : ''}">
+      <a href="index.html" class="nav-item ${activePage === 'dashboard' ? 'active' : ''}">
         <span class="nav-icon">🏠</span>
         <span>Orders</span>
       </a>
-      <a href="/add-order.html" class="nav-item ${activePage === 'add-order' ? 'active' : ''}">
+      <a href="add-order.html" class="nav-item ${activePage === 'add-order' ? 'active' : ''}">
         <span class="nav-icon">➕</span>
         <span>New Order</span>
       </a>
-      <a href="/delivery-planner.html" class="nav-item ${activePage === 'planner' ? 'active' : ''}">
+      <a href="delivery-planner.html" class="nav-item ${activePage === 'planner' ? 'active' : ''}">
         <span class="nav-icon">🚚</span>
         <span>Planner</span>
       </a>
-      <a href="/manage-lots.html" class="nav-item ${activePage === 'lots' ? 'active' : ''}">
+      <a href="manage-lots.html" class="nav-item ${activePage === 'lots' ? 'active' : ''}">
         <span class="nav-icon">🛢️</span>
         <span>Lots</span>
       </a>
-      <a href="/manage-masters.html" class="nav-item ${activePage === 'masters' ? 'active' : ''}">
+      <a href="manage-masters.html" class="nav-item ${activePage === 'masters' ? 'active' : ''}">
         <span class="nav-icon">👥</span>
         <span>Masters</span>
       </a>

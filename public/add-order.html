@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>New Order Entry - Groundnut Oil OMS</title>
-  <link rel="stylesheet" href="/css/style.css" />
+  <link rel="stylesheet" href="css/style.css" />
 </head>
 <body>
   <header class="app-header">
@@ -144,7 +144,7 @@
     </div>
   </div>
 
-  <script src="/js/common.js"></script>
+  <script src="js/common.js"></script>
   <script>
     renderBottomNav('add-order');
     let allCustomers = [];
@@ -156,9 +156,9 @@
         document.getElementById('orderDate').value = new Date().toISOString().split('T')[0];
 
         [allCustomers, allLocalities, allLots] = await Promise.all([
-          apiRequest('/api/customers'),
-          apiRequest('/api/localities'),
-          apiRequest('/api/lots'),
+          apiRequest('api/customers'),
+          apiRequest('api/localities'),
+          apiRequest('api/lots'),
         ]);
 
         populateCustomers(allCustomers);
@@ -309,7 +309,7 @@
       };
 
       try {
-        const newCust = await apiRequest('/api/customers', 'POST', payload);
+        const newCust = await apiRequest('api/customers', 'POST', payload);
         allCustomers.push(newCust);
         allCustomers.sort((a, b) => a.name.localeCompare(b.name));
         document.getElementById('customerSearch').value = '';
@@ -355,8 +355,8 @@
       };
 
       try {
-        await apiRequest('/api/orders', 'POST', payload);
-        window.location.href = '/index.html';
+        await apiRequest('api/orders', 'POST', payload);
+        window.location.href = 'index.html';
       } catch (err) {
         alert(err.message);
       }

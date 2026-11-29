@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Customer & Locality Masters - Groundnut Oil OMS</title>
-  <link rel="stylesheet" href="/css/style.css" />
+  <link rel="stylesheet" href="css/style.css" />
 </head>
 <body>
   <header class="app-header">
@@ -89,7 +89,7 @@
     </div>
   </div>
 
-  <script src="/js/common.js"></script>
+  <script src="js/common.js"></script>
   <script>
     renderBottomNav('masters');
     let allLocalities = [];
@@ -106,8 +106,8 @@
     async function loadData() {
       try {
         [allLocalities, allCustomers] = await Promise.all([
-          apiRequest('/api/localities'),
-          apiRequest('/api/customers')
+          apiRequest('api/localities'),
+          apiRequest('api/customers')
         ]);
         populateLocalityDropdown();
         renderLocalities();
@@ -159,9 +159,9 @@
       const name = document.getElementById('localityName').value;
       try {
         if (id) {
-          await apiRequest(`/api/localities/${id}`, 'PUT', { name });
+          await apiRequest(`api/localities/${id}`, 'PUT', { name });
         } else {
-          await apiRequest('/api/localities', 'POST', { name });
+          await apiRequest('api/localities', 'POST', { name });
         }
         resetLocalityForm();
         loadData();
@@ -244,9 +244,9 @@
 
       try {
         if (id) {
-          await apiRequest(`/api/customers/${id}`, 'PUT', payload);
+          await apiRequest(`api/customers/${id}`, 'PUT', payload);
         } else {
-          await apiRequest('/api/customers', 'POST', payload);
+          await apiRequest('api/customers', 'POST', payload);
         }
         closeCustomerModal();
         loadData();

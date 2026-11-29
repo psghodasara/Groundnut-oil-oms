@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Purchase Lots & Expenses - Groundnut Oil OMS</title>
-  <link rel="stylesheet" href="/css/style.css" />
+  <link rel="stylesheet" href="css/style.css" />
 </head>
 <body>
   <header class="app-header">
@@ -78,14 +78,14 @@
     </div>
   </div>
 
-  <script src="/js/common.js"></script>
+  <script src="js/common.js"></script>
   <script>
     renderBottomNav('lots');
     let allLots = [];
 
     async function loadLots() {
       try {
-        allLots = await apiRequest('/api/lots');
+        allLots = await apiRequest('api/lots');
         const container = document.getElementById('lotsList');
 
         if (allLots.length === 0) {
@@ -185,9 +185,9 @@
 
       try {
         if (id) {
-          await apiRequest(`/api/lots/${id}`, 'PUT', payload);
+          await apiRequest(`api/lots/${id}`, 'PUT', payload);
         } else {
-          await apiRequest('/api/lots', 'POST', payload);
+          await apiRequest('api/lots', 'POST', payload);
         }
         closeLotModal();
         loadLots();
@@ -215,7 +215,7 @@
         amount: document.getElementById('expenseAmount').value,
       };
       try {
-        await apiRequest(`/api/lots/${lotId}/expenses`, 'POST', payload);
+        await apiRequest(`api/lots/${lotId}/expenses`, 'POST', payload);
         closeExpenseModal();
         loadLots();
       } catch (err) {
@@ -226,7 +226,7 @@
     async function deleteExpense(expenseId) {
       if (!confirm('Delete this expense?')) return;
       try {
-        await apiRequest(`/api/expenses/${expenseId}`, 'DELETE');
+        await apiRequest(`api/expenses/${expenseId}`, 'DELETE');
         loadLots();
       } catch (err) {
         alert(err.message);

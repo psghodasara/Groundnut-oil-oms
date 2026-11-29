@@ -4,12 +4,12 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Dashboard - Groundnut Oil OMS</title>
-  <link rel="stylesheet" href="/css/style.css" />
+  <link rel="stylesheet" href="css/style.css" />
 </head>
 <body>
   <header class="app-header">
     <h1>🥜 Groundnut Oil OMS</h1>
-    <a href="/add-order.html" class="btn btn-sm" style="background:#fff; color:#b45309;">+ New Order</a>
+    <a href="add-order.html" class="btn btn-sm" style="background:#fff; color:#b45309;">+ New Order</a>
   </header>
 
   <main class="container">
@@ -173,7 +173,7 @@
     </div>
   </div>
 
-  <script src="/js/common.js"></script>
+  <script src="js/common.js"></script>
   <script>
     renderBottomNav('dashboard');
     let allOrders = [];
@@ -221,7 +221,7 @@
       };
 
       try {
-        await apiRequest(`/api/orders/${orderId}`, 'PUT', payload);
+        await apiRequest(`api/orders/${orderId}`, 'PUT', payload);
         closeEditOrderModal();
         loadDashboard();
       } catch (err) {
@@ -232,7 +232,7 @@
     async function deleteOrder(orderId) {
       if (!confirm(`Delete Order #${orderId}? This will remove its payments and restore lot stock.`)) return;
       try {
-        await apiRequest(`/api/orders/${orderId}`, 'DELETE');
+        await apiRequest(`api/orders/${orderId}`, 'DELETE');
         loadDashboard();
       } catch (err) {
         alert(err.message);
@@ -242,10 +242,10 @@
     async function loadDashboard() {
       try {
         const [summary, orders, localities, lots] = await Promise.all([
-          apiRequest('/api/dashboard-summary'),
-          apiRequest('/api/orders'),
-          apiRequest('/api/localities'),
-          apiRequest('/api/lots'),
+          apiRequest('api/dashboard-summary'),
+          apiRequest('api/orders'),
+          apiRequest('api/localities'),
+          apiRequest('api/lots'),
         ]);
 
         allLots = lots;
@@ -395,7 +395,7 @@
     async function markDelivered(orderId) {
       if (!confirm('Mark this order as Delivered?')) return;
       try {
-        await apiRequest(`/api/orders/${orderId}/deliver`, 'PATCH', {
+        await apiRequest(`api/orders/${orderId}/deliver`, 'PATCH', {
           deliveryStatus: 'Delivered',
           deliveryDate: new Date().toISOString().split('T')[0],
         });
@@ -437,7 +437,7 @@
       };
 
       try {
-        await apiRequest(`/api/orders/${orderId}/payments`, 'POST', payload);
+        await apiRequest(`api/orders/${orderId}/payments`, 'POST', payload);
         closePaymentModal();
         loadDashboard();
       } catch (err) {
