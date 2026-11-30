@@ -70,13 +70,8 @@
 
         <div class="form-group">
           <label>Delivery Round (Optional)</label>
-          <select id="deliveryRound">
+          <select id="deliveryRound" onchange="onRoundSelectChange()">
             <option value="">-- Unassigned --</option>
-            <option value="1">Round 1</option>
-            <option value="2">Round 2</option>
-            <option value="3">Round 3</option>
-            <option value="4">Round 4</option>
-            <option value="5">Round 5</option>
           </select>
         </div>
       </div>
@@ -87,7 +82,7 @@
           <label style="margin:0;">4. Initial / Split Payments (Optional)</label>
           <button type="button" class="btn btn-secondary btn-sm" onclick="addPaymentRow()">+ Add Split Row</button>
         </div>
-        <p class="text-muted mb-2" style="font-size:0.8rem;">Leave blank or ₹0 if Unpaid. Add multiple rows for split payments (e.g., Cash + GPay).</p>
+        <p class="text-muted mb-2" style="font-size:0.8rem;">Leave blank or ₹0 if Unpaid. Add multiple rows for split payments.</p>
 
         <div id="paymentRowsContainer"></div>
 
@@ -150,23 +145,45 @@
     let allCustomers = [];
     let allLocalities = [];
     let allLots = [];
+    let allRounds = [];
+    let allPaymentMethods = [];
 
     async function initOrderPage() {
       try {
         document.getElementById('orderDate').value = new Date().toISOString().split('T')[0];
 
-        [allCustomers, allLocalities, allLots] = await Promise.all([
+        const [lots, customers, localities, rounds, payMethods] = await Promise.all([
+          apiRequest('api/lots'),
           apiRequest('api/customers'),
           apiRequest('api/localities'),
-          apiRequest('api/lots'),
+          apiRequest('api/rounds'),
+          apiRequest('api/payment-methods'),
         ]);
+
+        allLots = lots;
+        allCustomers = customers;
+        allLocalities = localities;
+        allRounds = rounds;
+        allPaymentMethods = payMethods;
+
+        const roundSelect = document.getElementById('deliveryRound');
+        roundSelect.innerHTML = '<option value="">-- Unassigned --</option>' +
+          allRounds.map(r => `<option value="${r.label}">${r.label}</option>`).join('');
 
         populateCustomers(allCustomers);
         populateLots();
         populateQuickLocalities();
-        addPaymentRow(); // Start with one default payment row
+        addPaymentRow();
       } catch (err) {
         alert(err.message);
+      }
+    }
+
+    function onRoundSelectChange() {
+      const label = document.getElementById('deliveryRound').value;
+      const found = allRounds.find(r => r.label === label);
+      if (found && found.roundDate) {
+        document.getElementById('deliveryDate').value = formatDateInput(found.roundDate);
       }
     }
 
@@ -227,8 +244,6 @@
           ${lot.lotCode} (Avail: ${lot.remainingStock}/${lot.totalQty} | ₹${lot.sellPrice})
         </option>`
       ).join('');
-
-      // Default to latest lot (first in descending list)
       onLotChange();
     }
 
@@ -244,16 +259,13 @@
     function addPaymentRow() {
       const container = document.getElementById('paymentRowsContainer');
       const today = new Date().toISOString().split('T')[0];
+      const modesHtml = allPaymentMethods.map(m => `<option value="${m.name}">${m.name}</option>`).join('');
       const row = document.createElement('div');
       row.className = 'payment-row';
       row.style.cssText = 'display:grid; grid-template-columns:1.1fr 1fr 1fr auto; gap:6px; margin-bottom:8px; align-items:center;';
       row.innerHTML = `
         <input type="date" class="pay-date" value="${today}" />
-        <select class="pay-mode">
-          <option value="Cash">Cash</option>
-          <option value="GPay">GPay</option>
-          <option value="Bank Transfer">Bank</option>
-        </select>
+        <select class="pay-mode">${modesHtml}</select>
         <input type="number" class="pay-amount" min="0" placeholder="₹ Amount" oninput="recalculateOrderTotal()" />
         <button type="button" class="btn btn-danger btn-sm" onclick="this.parentElement.remove(); recalculateOrderTotal();">✕</button>
       `;
@@ -276,7 +288,6 @@
       document.getElementById('balanceDueDisplay').textContent = formatINR(balance);
     }
 
-    // Quick-Add Customer Modal Logic
     function populateQuickLocalities() {
       const select = document.getElementById('qcLocality');
       select.innerHTML = '<option value="">-- Select Locality --</option>' +
@@ -320,7 +331,6 @@
       }
     });
 
-    // Submit Order
     document.getElementById('orderForm').addEventListener('submit', async (e) => {
       e.preventDefault();
       const customerId = document.getElementById('customerId').value;

@@ -3,18 +3,19 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Customer & Locality Masters - Groundnut Oil OMS</title>
+  <title>Masters - Groundnut Oil OMS</title>
   <link rel="stylesheet" href="css/style.css" />
 </head>
 <body>
   <header class="app-header">
-    <h1>👥 Customers & Localities</h1>
+    <h1>👥 Masters Management</h1>
   </header>
 
   <main class="container">
     <div class="tabs">
       <button class="tab-btn active" id="tabCustomersBtn" onclick="switchTab('customers')">Customers</button>
       <button class="tab-btn" id="tabLocalitiesBtn" onclick="switchTab('localities')">Localities</button>
+      <button class="tab-btn" id="tabPayModesBtn" onclick="switchTab('payModes')">Pay Modes</button>
     </div>
 
     <!-- CUSTOMERS SECTION -->
@@ -41,6 +42,22 @@
       </form>
       <div id="localitiesList">
         <p class="text-muted">Loading localities...</p>
+      </div>
+    </section>
+
+    <!-- PAYMENT MODES SECTION -->
+    <section id="payModesSection" style="display:none;">
+      <form id="payModeForm" class="card">
+        <input type="hidden" id="payModeId" />
+        <label id="payModeFormLabel">Add New Payment Method</label>
+        <div class="flex-between">
+          <input type="text" id="payModeName" placeholder="e.g. Cash, GPay, PhonePe, HDFC Bank" required />
+          <button type="submit" class="btn btn-primary" id="payModeSaveBtn">Add</button>
+          <button type="button" class="btn btn-secondary" id="payModeCancelBtn" style="display:none;" onclick="resetPayModeForm()">Cancel</button>
+        </div>
+      </form>
+      <div id="payModesList">
+        <p class="text-muted">Loading payment methods...</p>
       </div>
     </section>
   </main>
@@ -94,24 +111,29 @@
     renderBottomNav('masters');
     let allLocalities = [];
     let allCustomers = [];
+    let allPayModes = [];
 
     function switchTab(tab) {
-      const isCust = tab === 'customers';
-      document.getElementById('customersSection').style.display = isCust ? 'block' : 'none';
-      document.getElementById('localitiesSection').style.display = isCust ? 'none' : 'block';
-      document.getElementById('tabCustomersBtn').classList.toggle('active', isCust);
-      document.getElementById('tabLocalitiesBtn').classList.toggle('active', !isCust);
+      document.getElementById('customersSection').style.display = tab === 'customers' ? 'block' : 'none';
+      document.getElementById('localitiesSection').style.display = tab === 'localities' ? 'block' : 'none';
+      document.getElementById('payModesSection').style.display = tab === 'payModes' ? 'block' : 'none';
+
+      document.getElementById('tabCustomersBtn').classList.toggle('active', tab === 'customers');
+      document.getElementById('tabLocalitiesBtn').classList.toggle('active', tab === 'localities');
+      document.getElementById('tabPayModesBtn').classList.toggle('active', tab === 'payModes');
     }
 
     async function loadData() {
       try {
-        [allLocalities, allCustomers] = await Promise.all([
+        [allLocalities, allCustomers, allPayModes] = await Promise.all([
           apiRequest('api/localities'),
-          apiRequest('api/customers')
+          apiRequest('api/customers'),
+          apiRequest('api/payment-methods'),
         ]);
         populateLocalityDropdown();
         renderLocalities();
         renderCustomers();
+        renderPayModes();
       } catch (err) {
         alert(err.message);
       }
@@ -123,6 +145,7 @@
         allLocalities.map(l => `<option value="${l.id}">${l.name}</option>`).join('');
     }
 
+    // LOCALITIES
     function renderLocalities() {
       const list = document.getElementById('localitiesList');
       if (allLocalities.length === 0) {
@@ -170,6 +193,68 @@
       }
     });
 
+    // PAYMENT MODES
+    function renderPayModes() {
+      const list = document.getElementById('payModesList');
+      if (allPayModes.length === 0) {
+        list.innerHTML = '<div class="card text-muted">No payment methods configured.</div>';
+        return;
+      }
+      list.innerHTML = allPayModes.map(m => `
+        <div class="card flex-between">
+          <strong>${m.name}</strong>
+          <div style="display:flex; gap:6px;">
+            <button class="btn btn-secondary btn-sm" onclick="editPayMode(${m.id}, '${m.name.replace(/'/g, "\\'")}')">Edit</button>
+            <button class="btn btn-danger btn-sm" onclick="deletePayMode(${m.id}, '${m.name.replace(/'/g, "\\'")}')">Del</button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function editPayMode(id, name) {
+      document.getElementById('payModeId').value = id;
+      document.getElementById('payModeName').value = name;
+      document.getElementById('payModeFormLabel').textContent = 'Edit Payment Method';
+      document.getElementById('payModeSaveBtn').textContent = 'Update';
+      document.getElementById('payModeCancelBtn').style.display = 'inline-flex';
+    }
+
+    function resetPayModeForm() {
+      document.getElementById('payModeId').value = '';
+      document.getElementById('payModeName').value = '';
+      document.getElementById('payModeFormLabel').textContent = 'Add New Payment Method';
+      document.getElementById('payModeSaveBtn').textContent = 'Add';
+      document.getElementById('payModeCancelBtn').style.display = 'none';
+    }
+
+    document.getElementById('payModeForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const id = document.getElementById('payModeId').value;
+      const name = document.getElementById('payModeName').value;
+      try {
+        if (id) {
+          await apiRequest(`api/payment-methods/${id}`, 'PUT', { name });
+        } else {
+          await apiRequest('api/payment-methods', 'POST', { name });
+        }
+        resetPayModeForm();
+        loadData();
+      } catch (err) {
+        alert(err.message);
+      }
+    });
+
+    async function deletePayMode(id, name) {
+      if (!confirm(`Delete payment method "${name}"?`)) return;
+      try {
+        await apiRequest(`api/payment-methods/${id}`, 'DELETE');
+        loadData();
+      } catch (err) {
+        alert(err.message);
+      }
+    }
+
+    // CUSTOMERS
     function renderCustomers() {
       const q = document.getElementById('customerSearch').value.toLowerCase().trim();
       const filtered = allCustomers.filter(c =>

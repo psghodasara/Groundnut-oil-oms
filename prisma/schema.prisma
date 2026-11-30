@@ -55,16 +55,31 @@ model Order {
   unitPrice      Int
   orderDate      DateTime       @default(now())
   deliveryDate   DateTime?
-  deliveryRound  Int?
+  deliveryRound  String?
   deliveryStatus String         @default("Pending")
   payments       OrderPayment[]
 }
 
 model OrderPayment {
-  id          Int      @id @default(autoincrement())
+  id          Int       @id @default(autoincrement())
   orderId     Int
-  order       Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  paymentDate DateTime @default(now())
+  order       Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  paymentDate DateTime  @default(now())
   mode        String
   amount      Int
+  isConfirmed Boolean   @default(false)
+  confirmedAt DateTime?
+}
+
+model DeliveryRound {
+  id        Int      @id @default(autoincrement())
+  name      String
+  roundDate DateTime
+
+  @@unique([name, roundDate])
+}
+
+model PaymentMethod {
+  id   Int    @id @default(autoincrement())
+  name String @unique
 }

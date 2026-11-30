@@ -4,26 +4,54 @@ const cors = require('cors');
 const path = require('path');
 const { PrismaClient } = require('@prisma/client');
 
-const prisma = new PrismaClient();
 const app = express();
+const prisma = new PrismaClient();
 const PORT = process.env.PORT || 3001;
 
 app.use(cors());
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
 
-// Helper to parse dd-mm-yyyy or ISO date strings safely
-function parseDate(dateStr) {
+// Helper to parse YYYY-MM-DD safely to UTC midnight Date
+function parseDateOnly(dateStr) {
   if (!dateStr) return null;
-  if (dateStr.includes('-') && dateStr.split('-')[0].length === 2) {
-    const [dd, mm, yyyy] = dateStr.split('-');
-    return new Date(`${yyyy}-${mm}-${dd}T00:00:00.000Z`);
-  }
-  return new Date(dateStr);
+  const clean = String(dateStr).split('T')[0];
+  return new Date(`${clean}T00:00:00.000Z`);
 }
 
+// Format Date to dd-mm-yyyy
+function formatRoundDate(dateObj) {
+  if (!dateObj) return '';
+  const d = new Date(dateObj);
+  if (isNaN(d.getTime())) return '';
+  const dd = String(d.getUTCDate()).padStart(2, '0');
+  const mm = String(d.getUTCMonth() + 1).padStart(2, '0');
+  const yyyy = d.getUTCFullYear();
+  return `${dd}-${mm}-${yyyy}`;
+}
+
+function formatRoundLabel(name, roundDate) {
+  const dStr = formatRoundDate(roundDate);
+  return dStr ? `${name} (${dStr})` : name;
+}
+
+// Seed default payment methods if empty
+async function seedDefaultPaymentMethods() {
+  try {
+    const count = await prisma.paymentMethod.count();
+    if (count === 0) {
+      await prisma.paymentMethod.createMany({
+        data: [{ name: 'Cash' }, { name: 'GPay' }, { name: 'Bank Transfer' }],
+      });
+    }
+  } catch (e) {
+    console.error('Seed payment methods check:', e.message);
+  }
+}
+seedDefaultPaymentMethods();
+
 // ==========================================
-// 1. LOCALITY MASTER API
+// 1. LOCALITY MASTER ROUTES
 // ==========================================
 app.get('/api/localities', async (req, res) => {
   try {
@@ -39,20 +67,22 @@ app.get('/api/localities', async (req, res) => {
 app.post('/api/localities', async (req, res) => {
   try {
     const { name } = req.body;
+    if (!name || !name.trim()) return res.status(400).json({ error: 'Locality name is required' });
     const locality = await prisma.locality.create({
       data: { name: name.trim() },
     });
-    res.status(201).json(locality);
+    res.json(locality);
   } catch (err) {
-    res.status(400).json({ error: 'Locality already exists or invalid input.' });
+    res.status(400).json({ error: 'Locality already exists or invalid data' });
   }
 });
 
 app.put('/api/localities/:id', async (req, res) => {
   try {
+    const { name } = req.body;
     const locality = await prisma.locality.update({
       where: { id: Number(req.params.id) },
-      data: { name: req.body.name.trim() },
+      data: { name: name.trim() },
     });
     res.json(locality);
   } catch (err) {
@@ -61,7 +91,172 @@ app.put('/api/localities/:id', async (req, res) => {
 });
 
 // ==========================================
-// 2. CUSTOMER MASTER API
+// 2. DELIVERY ROUND MASTER ROUTES (WITH DATE)
+// ==========================================
+app.get('/api/rounds', async (req, res) => {
+  try {
+    const rounds = await prisma.deliveryRound.findMany({
+      orderBy: [{ roundDate: 'desc' }, { name: 'asc' }],
+    });
+    const formatted = rounds.map((r) => ({
+      ...r,
+      label: formatRoundLabel(r.name, r.roundDate),
+    }));
+    res.json(formatted);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/rounds', async (req, res) => {
+  try {
+    const name = String(req.body.name || '').trim();
+    const roundDate = parseDateOnly(req.body.roundDate);
+    if (!name) return res.status(400).json({ error: 'Round name is required' });
+    if (name.length > 15) return res.status(400).json({ error: 'Round name must be 15 characters or less' });
+    if (!roundDate) return res.status(400).json({ error: 'Round date is required' });
+
+    const created = await prisma.deliveryRound.create({
+      data: { name, roundDate },
+    });
+    res.json({
+      ...created,
+      label: formatRoundLabel(created.name, created.roundDate),
+    });
+  } catch (err) {
+    if (err.code === 'P2002') {
+      return res.status(400).json({ error: 'A round with this name and date already exists' });
+    }
+    res.status(400).json({ error: err.message });
+  }
+});
+
+app.put('/api/rounds/:id', async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const newName = String(req.body.name || '').trim();
+    const newDate = parseDateOnly(req.body.roundDate);
+    if (!newName) return res.status(400).json({ error: 'Round name is required' });
+    if (newName.length > 15) return res.status(400).json({ error: 'Round name must be 15 characters or less' });
+    if (!newDate) return res.status(400).json({ error: 'Round date is required' });
+
+    const existing = await prisma.deliveryRound.findUnique({ where: { id } });
+    if (!existing) return res.status(404).json({ error: 'Round not found' });
+
+    const oldLabel = formatRoundLabel(existing.name, existing.roundDate);
+    const newLabel = formatRoundLabel(newName, newDate);
+
+    const [updated] = await prisma.$transaction([
+      prisma.deliveryRound.update({
+        where: { id },
+        data: { name: newName, roundDate: newDate },
+      }),
+      prisma.order.updateMany({
+        where: { deliveryRound: oldLabel },
+        data: { deliveryRound: newLabel, deliveryDate: newDate },
+      }),
+    ]);
+
+    res.json({
+      ...updated,
+      label: newLabel,
+    });
+  } catch (err) {
+    if (err.code === 'P2002') {
+      return res.status(400).json({ error: 'A round with this name and date already exists' });
+    }
+    res.status(400).json({ error: err.message });
+  }
+});
+
+app.delete('/api/rounds/:id', async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const existing = await prisma.deliveryRound.findUnique({ where: { id } });
+    if (!existing) return res.status(404).json({ error: 'Round not found' });
+
+    const oldLabel = formatRoundLabel(existing.name, existing.roundDate);
+
+    await prisma.$transaction([
+      prisma.order.updateMany({
+        where: { deliveryRound: oldLabel },
+        data: { deliveryRound: null },
+      }),
+      prisma.deliveryRound.delete({ where: { id } }),
+    ]);
+
+    res.json({ success: true });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+// ==========================================
+// 3. PAYMENT METHOD MASTER ROUTES
+// ==========================================
+app.get('/api/payment-methods', async (req, res) => {
+  try {
+    const methods = await prisma.paymentMethod.findMany({
+      orderBy: { id: 'asc' },
+    });
+    res.json(methods);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/payment-methods', async (req, res) => {
+  try {
+    const name = String(req.body.name || '').trim();
+    if (!name) return res.status(400).json({ error: 'Payment method name is required' });
+    const method = await prisma.paymentMethod.create({ data: { name } });
+    res.json(method);
+  } catch (err) {
+    if (err.code === 'P2002') {
+      return res.status(400).json({ error: 'Payment method already exists' });
+    }
+    res.status(400).json({ error: err.message });
+  }
+});
+
+app.put('/api/payment-methods/:id', async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const newName = String(req.body.name || '').trim();
+    if (!newName) return res.status(400).json({ error: 'Payment method name is required' });
+
+    const existing = await prisma.paymentMethod.findUnique({ where: { id } });
+    if (!existing) return res.status(404).json({ error: 'Payment method not found' });
+
+    const [updated] = await prisma.$transaction([
+      prisma.paymentMethod.update({ where: { id }, data: { name: newName } }),
+      prisma.orderPayment.updateMany({
+        where: { mode: existing.name },
+        data: { mode: newName },
+      }),
+    ]);
+
+    res.json(updated);
+  } catch (err) {
+    if (err.code === 'P2002') {
+      return res.status(400).json({ error: 'Payment method already exists' });
+    }
+    res.status(400).json({ error: err.message });
+  }
+});
+
+app.delete('/api/payment-methods/:id', async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    await prisma.paymentMethod.delete({ where: { id } });
+    res.json({ success: true });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+// ==========================================
+// 4. CUSTOMER MASTER ROUTES
 // ==========================================
 app.get('/api/customers', async (req, res) => {
   try {
@@ -78,6 +273,9 @@ app.get('/api/customers', async (req, res) => {
 app.post('/api/customers', async (req, res) => {
   try {
     const { name, mobileNo, addressLine1, addressLine2, addressLine3, addressLine4, localityId } = req.body;
+    if (!name || !mobileNo || !localityId) {
+      return res.status(400).json({ error: 'Name, Mobile Number, and Locality are required' });
+    }
     const customer = await prisma.customer.create({
       data: {
         name: name.trim(),
@@ -90,9 +288,12 @@ app.post('/api/customers', async (req, res) => {
       },
       include: { locality: true },
     });
-    res.status(201).json(customer);
+    res.json(customer);
   } catch (err) {
-    res.status(400).json({ error: 'Mobile number already registered or invalid data.' });
+    if (err.code === 'P2002') {
+      return res.status(400).json({ error: 'A customer with this mobile number already exists' });
+    }
+    res.status(400).json({ error: err.message });
   }
 });
 
@@ -119,26 +320,26 @@ app.put('/api/customers/:id', async (req, res) => {
 });
 
 // ==========================================
-// 3. PURCHASE LOT & EXPENSE MASTER API
+// 5. PURCHASE LOT & EXPENSE ROUTES
 // ==========================================
 app.get('/api/lots', async (req, res) => {
   try {
     const lots = await prisma.purchaseLot.findMany({
       include: {
         expenses: true,
-        orders: { select: { qty: true, unitPrice: true } },
+        orders: true,
       },
-      orderBy: { id: 'desc' },
+      orderBy: [{ purchaseDate: 'desc' }, { id: 'desc' }],
     });
 
-    const enrichedLots = lots.map((lot) => {
+    const enriched = lots.map((lot) => {
       const totalExpenses = lot.expenses.reduce((sum, e) => sum + e.amount, 0);
       const totalLandedCost = lot.totalQty * lot.buyPrice + totalExpenses;
-      const trueCostPerUnit = lot.totalQty > 0 ? +(totalLandedCost / lot.totalQty).toFixed(2) : 0;
+      const trueCostPerUnit = lot.totalQty > 0 ? Math.round(totalLandedCost / lot.totalQty) : 0;
       const soldQty = lot.orders.reduce((sum, o) => sum + o.qty, 0);
       const remainingStock = lot.totalQty - soldQty;
       const totalRevenue = lot.orders.reduce((sum, o) => sum + o.qty * o.unitPrice, 0);
-      const netProfit = totalRevenue - totalLandedCost;
+      const netProfit = totalRevenue - soldQty * trueCostPerUnit;
 
       return {
         ...lot,
@@ -152,7 +353,7 @@ app.get('/api/lots', async (req, res) => {
       };
     });
 
-    res.json(enrichedLots);
+    res.json(enriched);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -164,15 +365,15 @@ app.post('/api/lots', async (req, res) => {
     const lot = await prisma.purchaseLot.create({
       data: {
         lotCode: lotCode.trim(),
-        purchaseDate: purchaseDate ? parseDate(purchaseDate) : new Date(),
+        purchaseDate: parseDateOnly(purchaseDate) || new Date(),
         totalQty: Number(totalQty),
         buyPrice: Number(buyPrice),
         sellPrice: Number(sellPrice),
       },
     });
-    res.status(201).json(lot);
+    res.json(lot);
   } catch (err) {
-    res.status(400).json({ error: 'Lot code must be unique.' });
+    res.status(400).json({ error: 'Lot Code must be unique and all fields valid' });
   }
 });
 
@@ -183,7 +384,7 @@ app.put('/api/lots/:id', async (req, res) => {
       where: { id: Number(req.params.id) },
       data: {
         lotCode: lotCode.trim(),
-        purchaseDate: purchaseDate ? parseDate(purchaseDate) : undefined,
+        purchaseDate: parseDateOnly(purchaseDate),
         totalQty: Number(totalQty),
         buyPrice: Number(buyPrice),
         sellPrice: Number(sellPrice),
@@ -197,14 +398,15 @@ app.put('/api/lots/:id', async (req, res) => {
 
 app.post('/api/lots/:id/expenses', async (req, res) => {
   try {
+    const { description, amount } = req.body;
     const expense = await prisma.purchaseExpense.create({
       data: {
         purchaseLotId: Number(req.params.id),
-        description: req.body.description.trim(),
-        amount: Number(req.body.amount),
+        description: description.trim(),
+        amount: Number(amount),
       },
     });
-    res.status(201).json(expense);
+    res.json(expense);
   } catch (err) {
     res.status(400).json({ error: err.message });
   }
@@ -212,7 +414,9 @@ app.post('/api/lots/:id/expenses', async (req, res) => {
 
 app.delete('/api/expenses/:id', async (req, res) => {
   try {
-    await prisma.purchaseExpense.delete({ where: { id: Number(req.params.id) } });
+    await prisma.purchaseExpense.delete({
+      where: { id: Number(req.params.id) },
+    });
     res.json({ success: true });
   } catch (err) {
     res.status(400).json({ error: err.message });
@@ -220,37 +424,59 @@ app.delete('/api/expenses/:id', async (req, res) => {
 });
 
 // ==========================================
-// 4. ORDERS & SPLIT PAYMENTS API
+// 6. ORDERS, PAYMENTS & CONFIRMATION ROUTES
 // ==========================================
+function enrichOrder(o) {
+  const totalAmount = o.qty * o.unitPrice;
+  const totalPaid = o.payments.reduce((s, p) => s + p.amount, 0);
+  const confirmedPaid = o.payments.filter((p) => p.isConfirmed).reduce((s, p) => s + p.amount, 0);
+  const balanceDue = Math.max(0, totalAmount - totalPaid);
+
+  let paymentStatus = 'Unpaid';
+  if (totalPaid >= totalAmount && totalAmount > 0) paymentStatus = 'Paid';
+  else if (totalPaid > 0) paymentStatus = 'Partial';
+
+  const allPaymentsConfirmed =
+    paymentStatus === 'Paid' && o.payments.length > 0 && o.payments.every((p) => p.isConfirmed);
+
+  let stageCode = 1;
+  if (o.deliveryStatus === 'Delivered' && allPaymentsConfirmed) {
+    stageCode = 6;
+  } else if (o.deliveryStatus === 'Pending' && allPaymentsConfirmed) {
+    stageCode = 5;
+  } else if (paymentStatus === 'Paid' && !allPaymentsConfirmed) {
+    stageCode = 4;
+  } else if (o.deliveryStatus === 'Delivered') {
+    stageCode = 3;
+  } else if (o.deliveryRound) {
+    stageCode = 2;
+  } else {
+    stageCode = 1;
+  }
+
+  return {
+    ...o,
+    totalAmount,
+    totalPaid,
+    confirmedPaid,
+    balanceDue,
+    paymentStatus,
+    allPaymentsConfirmed,
+    stageCode,
+  };
+}
+
 app.get('/api/orders', async (req, res) => {
   try {
     const orders = await prisma.order.findMany({
       include: {
         customer: { include: { locality: true } },
-        purchaseLot: { select: { id: true, lotCode: true } },
+        purchaseLot: true,
         payments: { orderBy: { paymentDate: 'asc' } },
       },
-      orderBy: { id: 'desc' },
+      orderBy: [{ orderDate: 'desc' }, { id: 'desc' }],
     });
-
-    const enrichedOrders = orders.map((order) => {
-      const totalAmount = order.qty * order.unitPrice;
-      const totalPaid = order.payments.reduce((sum, p) => sum + p.amount, 0);
-      const balanceDue = totalAmount - totalPaid;
-      let paymentStatus = 'Unpaid';
-      if (totalPaid >= totalAmount && totalAmount > 0) paymentStatus = 'Paid';
-      else if (totalPaid > 0) paymentStatus = 'Partial';
-
-      return {
-        ...order,
-        totalAmount,
-        totalPaid,
-        balanceDue,
-        paymentStatus,
-      };
-    });
-
-    res.json(enrichedOrders);
+    res.json(orders.map(enrichOrder));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -258,15 +484,34 @@ app.get('/api/orders', async (req, res) => {
 
 app.post('/api/orders', async (req, res) => {
   try {
-    const { customerId, purchaseLotId, qty, unitPrice, orderDate, deliveryDate, deliveryRound, payments } = req.body;
+    const {
+      customerId,
+      purchaseLotId,
+      qty,
+      unitPrice,
+      orderDate,
+      deliveryDate,
+      deliveryRound,
+      payments,
+    } = req.body;
 
     const validPayments = (payments || [])
       .filter((p) => Number(p.amount) > 0)
       .map((p) => ({
-        paymentDate: p.paymentDate ? parseDate(p.paymentDate) : new Date(),
+        paymentDate: parseDateOnly(p.paymentDate) || new Date(),
         mode: p.mode || 'Cash',
         amount: Number(p.amount),
+        isConfirmed: Boolean(p.isConfirmed),
+        confirmedAt: p.isConfirmed ? new Date() : null,
       }));
+
+    let resolvedDeliveryDate = parseDateOnly(deliveryDate);
+    if (!resolvedDeliveryDate && deliveryRound) {
+      const m = String(deliveryRound).match(/\((\d{2})-(\d{2})-(\d{4})\)/);
+      if (m) {
+        resolvedDeliveryDate = parseDateOnly(`${m[3]}-${m[2]}-${m[1]}`);
+      }
+    }
 
     const order = await prisma.order.create({
       data: {
@@ -274,9 +519,9 @@ app.post('/api/orders', async (req, res) => {
         purchaseLotId: Number(purchaseLotId),
         qty: Number(qty),
         unitPrice: Number(unitPrice),
-        orderDate: orderDate ? parseDate(orderDate) : new Date(),
-        deliveryDate: deliveryDate ? parseDate(deliveryDate) : null,
-        deliveryRound: deliveryRound ? Number(deliveryRound) : null,
+        orderDate: parseDateOnly(orderDate) || new Date(),
+        deliveryDate: resolvedDeliveryDate,
+        deliveryRound: deliveryRound ? String(deliveryRound).trim() : null,
         deliveryStatus: 'Pending',
         payments: {
           create: validPayments,
@@ -284,40 +529,72 @@ app.post('/api/orders', async (req, res) => {
       },
       include: {
         customer: { include: { locality: true } },
+        purchaseLot: true,
         payments: true,
       },
     });
 
-    res.status(201).json(order);
+    res.json(enrichOrder(order));
   } catch (err) {
     res.status(400).json({ error: err.message });
   }
 });
 
-app.post('/api/orders/:id/payments', async (req, res) => {
+app.put('/api/orders/:id', async (req, res) => {
   try {
-    const { paymentDate, mode, amount } = req.body;
-    const payment = await prisma.orderPayment.create({
-      data: {
-        orderId: Number(req.params.id),
-        paymentDate: paymentDate ? parseDate(paymentDate) : new Date(),
-        mode: mode || 'Cash',
-        amount: Number(amount),
-      },
-    });
-    res.status(201).json(payment);
-  } catch (err) {
-    res.status(400).json({ error: err.message });
-  }
-});
+    const {
+      purchaseLotId,
+      qty,
+      unitPrice,
+      orderDate,
+      deliveryDate,
+      deliveryRound,
+      deliveryStatus,
+    } = req.body;
 
-app.patch('/api/orders/:id/deliver', async (req, res) => {
-  try {
     const order = await prisma.order.update({
       where: { id: Number(req.params.id) },
       data: {
-        deliveryStatus: req.body.deliveryStatus || 'Delivered',
-        deliveryDate: req.body.deliveryDate ? parseDate(req.body.deliveryDate) : undefined,
+        purchaseLotId: Number(purchaseLotId),
+        qty: Number(qty),
+        unitPrice: Number(unitPrice),
+        orderDate: parseDateOnly(orderDate),
+        deliveryDate: parseDateOnly(deliveryDate),
+        deliveryRound: deliveryRound ? String(deliveryRound).trim() : null,
+        deliveryStatus: deliveryStatus || 'Pending',
+      },
+      include: {
+        customer: { include: { locality: true } },
+        purchaseLot: true,
+        payments: true,
+      },
+    });
+    res.json(enrichOrder(order));
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+app.delete('/api/orders/:id', async (req, res) => {
+  try {
+    await prisma.order.delete({
+      where: { id: Number(req.params.id) },
+    });
+    res.json({ success: true });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+// Mark order as Delivered
+app.patch('/api/orders/:id/deliver', async (req, res) => {
+  try {
+    const { deliveryStatus, deliveryDate } = req.body;
+    const order = await prisma.order.update({
+      where: { id: Number(req.params.id) },
+      data: {
+        deliveryStatus: deliveryStatus || 'Delivered',
+        deliveryDate: deliveryDate ? parseDateOnly(deliveryDate) : new Date(),
       },
     });
     res.json(order);
@@ -326,15 +603,24 @@ app.patch('/api/orders/:id/deliver', async (req, res) => {
   }
 });
 
-// Assign single or multiple orders to a Delivery Round (and optional delivery date)
+// Assign Delivery Round (single or bulk) & sync deliveryDate from round if available
 app.patch('/api/orders/assign-round', async (req, res) => {
   try {
     const { orderIds, deliveryRound, deliveryDate } = req.body;
-    const updateData = {
-      deliveryRound: deliveryRound === null || deliveryRound === '' ? null : Number(deliveryRound),
-    };
+    if (!Array.isArray(orderIds) || orderIds.length === 0) {
+      return res.status(400).json({ error: 'No orders selected' });
+    }
+
+    const cleanRound = deliveryRound ? String(deliveryRound).trim() : null;
+    const updateData = { deliveryRound: cleanRound };
+
     if (deliveryDate) {
-      updateData.deliveryDate = parseDate(deliveryDate);
+      updateData.deliveryDate = parseDateOnly(deliveryDate);
+    } else if (cleanRound) {
+      const m = cleanRound.match(/\((\d{2})-(\d{2})-(\d{4})\)/);
+      if (m) {
+        updateData.deliveryDate = parseDateOnly(`${m[3]}-${m[2]}-${m[1]}`);
+      }
     }
 
     await prisma.order.updateMany({
@@ -348,88 +634,108 @@ app.patch('/api/orders/assign-round', async (req, res) => {
   }
 });
 
-// Update an existing Order (Lot, Qty, Unit Price, Dates, Round, Status)
-app.put('/api/orders/:id', async (req, res) => {
+// Add additional payment to an existing order
+app.post('/api/orders/:id/payments', async (req, res) => {
   try {
-    const { purchaseLotId, qty, unitPrice, orderDate, deliveryDate, deliveryRound, deliveryStatus } = req.body;
-    const order = await prisma.order.update({
-      where: { id: Number(req.params.id) },
+    const { paymentDate, mode, amount } = req.body;
+    if (!amount || Number(amount) <= 0) {
+      return res.status(400).json({ error: 'Payment amount must be greater than 0' });
+    }
+    const payment = await prisma.orderPayment.create({
       data: {
-        purchaseLotId: Number(purchaseLotId),
-        qty: Number(qty),
-        unitPrice: Number(unitPrice),
-        orderDate: orderDate ? parseDate(orderDate) : undefined,
-        deliveryDate: deliveryDate ? parseDate(deliveryDate) : null,
-        deliveryRound: deliveryRound === '' || deliveryRound === null ? null : Number(deliveryRound),
-        deliveryStatus: deliveryStatus || 'Pending',
+        orderId: Number(req.params.id),
+        paymentDate: parseDateOnly(paymentDate) || new Date(),
+        mode: mode || 'Cash',
+        amount: Number(amount),
+        isConfirmed: false,
       },
     });
-    res.json(order);
+    res.json(payment);
   } catch (err) {
     res.status(400).json({ error: err.message });
   }
 });
 
-// Delete an Order (and its payments via Cascade, restoring Lot stock)
-app.delete('/api/orders/:id', async (req, res) => {
+// Confirm / Unconfirm receipt of payment on receiver side
+app.patch('/api/payments/:id/confirm', async (req, res) => {
   try {
-    await prisma.order.delete({
-      where: { id: Number(req.params.id) },
+    const id = Number(req.params.id);
+    const isConfirmed = req.body.isConfirmed !== undefined ? Boolean(req.body.isConfirmed) : true;
+    const payment = await prisma.orderPayment.update({
+      where: { id },
+      data: {
+        isConfirmed,
+        confirmedAt: isConfirmed ? new Date() : null,
+      },
     });
-    res.json({ success: true });
+    res.json(payment);
   } catch (err) {
     res.status(400).json({ error: err.message });
+  }
+});
+
+// Get all payments (for Collections Summary screen)
+app.get('/api/payments', async (req, res) => {
+  try {
+    const payments = await prisma.orderPayment.findMany({
+      include: {
+        order: {
+          include: {
+            customer: { include: { locality: true } },
+            purchaseLot: true,
+          },
+        },
+      },
+      orderBy: [{ paymentDate: 'desc' }, { id: 'desc' }],
+    });
+    res.json(payments);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
   }
 });
 
 // ==========================================
-// 5. DASHBOARD SUMMARY KPIs API
+// 7. DASHBOARD KPI SUMMARY ROUTE
 // ==========================================
 app.get('/api/dashboard-summary', async (req, res) => {
   try {
     const latestLot = await prisma.purchaseLot.findFirst({
-      orderBy: { id: 'desc' },
-      include: { orders: { select: { qty: true } } },
+      orderBy: [{ purchaseDate: 'desc' }, { id: 'desc' }],
+      include: { orders: true },
     });
 
+    let latestLotCode = 'None';
     let latestLotStock = 0;
-    let latestLotCode = 'N/A';
     if (latestLot) {
-      const sold = latestLot.orders.reduce((sum, o) => sum + o.qty, 0);
-      latestLotStock = latestLot.totalQty - sold;
       latestLotCode = latestLot.lotCode;
+      const sold = latestLot.orders.reduce((s, o) => s + o.qty, 0);
+      latestLotStock = latestLot.totalQty - sold;
     }
 
-    const allOrders = await prisma.order.findMany({
+    const orders = await prisma.order.findMany({
       include: { payments: true },
     });
 
-    let pendingDeliveries = 0;
-    let pendingDeliveryQty = 0;
-    let pendingCollection = 0;
-    let totalOrderQty = 0;
-
-    allOrders.forEach((o) => {
-      totalOrderQty += o.qty;
-      if (o.deliveryStatus === 'Pending') {
-        pendingDeliveries++;
-        pendingDeliveryQty += o.qty;
-      }
+    const totalOrders = orders.length;
+    const totalOrderQty = orders.reduce((s, o) => s + o.qty, 0);
+    const pendingOrderList = orders.filter((o) => o.deliveryStatus === 'Pending');
+    const pendingDeliveries = pendingOrderList.length;
+    const pendingDeliveryQty = pendingOrderList.reduce((s, o) => s + o.qty, 0);
+    const pendingCollection = orders.reduce((sum, o) => {
       const total = o.qty * o.unitPrice;
-      const paid = o.payments.reduce((sum, p) => sum + p.amount, 0);
-      if (total > paid) pendingCollection += total - paid;
-    });
+      const paid = o.payments.reduce((ps, p) => ps + p.amount, 0);
+      return sum + Math.max(0, total - paid);
+    }, 0);
 
     res.json({
       latestLotCode,
       latestLotStock,
-      totalOrders: allOrders.length,
+      totalOrders,
       totalOrderQty,
       pendingDeliveries,
       pendingDeliveryQty,
       pendingCollection,
     });
-
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Payment Collections - Groundnut Oil OMS</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <header class="app-header">
+    <h1>💰 Payment Collections</h1>
+    <a href="index.html" class="btn btn-sm" style="background:#fff; color:#b45309;">← Orders</a>
+  </header>
+
+  <main class="container">
+    <!-- DATE RANGE & QUICK FILTERS -->
+    <div class="card">
+      <div style="display:flex; gap:6px; margin-bottom:10px;">
+        <button type="button" class="btn btn-secondary btn-sm" onclick="setQuickRange('today')">Today</button>
+        <button type="button" class="btn btn-secondary btn-sm" onclick="setQuickRange('month')">This Month</button>
+        <button type="button" class="btn btn-primary btn-sm" onclick="setQuickRange('all')">All Time</button>
+      </div>
+      <div class="form-row">
+        <div class="form-group" style="margin-bottom:0;">
+          <label style="font-size:0.78rem;">From Date</label>
+          <input type="date" id="fromDate" onchange="renderCollections()" />
+        </div>
+        <div class="form-group" style="margin-bottom:0;">
+          <label style="font-size:0.78rem;">To Date</label>
+          <input type="date" id="toDate" onchange="renderCollections()" />
+        </div>
+      </div>
+    </div>
+
+    <!-- GRAND TOTAL KPI -->
+    <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:12px;">
+      <div class="card" style="margin:0; border-left:4px solid #16a34a;">
+        <div class="text-muted" style="font-size:0.78rem;">🟢 Confirmed Received</div>
+        <div id="kpiConfirmedTotal" style="font-size:1.25rem; font-weight:800; color:#15803d;">₹0</div>
+      </div>
+      <div class="card" style="margin:0; border-left:4px solid #eab308;">
+        <div class="text-muted" style="font-size:0.78rem;">🟡 Pending Confirmation</div>
+        <div id="kpiUnconfirmedTotal" style="font-size:1.25rem; font-weight:800; color:#ca8a04;">₹0</div>
+      </div>
+    </div>
+
+    <!-- EXPANDABLE PAYMENT METHOD CARDS -->
+    <div id="methodsSummaryContainer">
+      <p class="text-muted">Loading payment collections...</p>
+    </div>
+  </main>
+
+  <script src="js/common.js"></script>
+  <script>
+    renderBottomNav('dashboard');
+    let allPayments = [];
+    let allMethods = [];
+
+    function setQuickRange(type) {
+      const today = new Date();
+      const yyyy = today.getFullYear();
+      const mm = String(today.getMonth() + 1).padStart(2, '0');
+      const dd = String(today.getDate()).padStart(2, '0');
+      const todayStr = `${yyyy}-${mm}-${dd}`;
+
+      if (type === 'today') {
+        document.getElementById('fromDate').value = todayStr;
+        document.getElementById('toDate').value = todayStr;
+      } else if (type === 'month') {
+        document.getElementById('fromDate').value = `${yyyy}-${mm}-01`;
+        document.getElementById('toDate').value = todayStr;
+      } else {
+        document.getElementById('fromDate').value = '';
+        document.getElementById('toDate').value = '';
+      }
+      renderCollections();
+    }
+
+    async function loadCollections() {
+      try {
+        [allPayments, allMethods] = await Promise.all([
+          apiRequest('api/payments'),
+          apiRequest('api/payment-methods'),
+        ]);
+        renderCollections();
+      } catch (err) {
+        alert(err.message);
+      }
+    }
+
+    function renderCollections() {
+      const fromStr = document.getElementById('fromDate').value;
+      const toStr = document.getElementById('toDate').value;
+
+      const filtered = allPayments.filter(p => {
+        const pDate = formatDateInput(p.paymentDate);
+        if (fromStr && pDate < fromStr) return false;
+        if (toStr && pDate > toStr) return false;
+        return true;
+      });
+
+      const confirmedSum = filtered.filter(p => p.isConfirmed).reduce((s, p) => s + p.amount, 0);
+      const unconfirmedSum = filtered.filter(p => !p.isConfirmed).reduce((s, p) => s + p.amount, 0);
+
+      document.getElementById('kpiConfirmedTotal').textContent = formatINR(confirmedSum);
+      document.getElementById('kpiUnconfirmedTotal').textContent = formatINR(unconfirmedSum);
+
+      const methodNames = allMethods.map(m => m.name);
+      filtered.forEach(p => {
+        if (!methodNames.includes(p.mode)) methodNames.push(p.mode);
+      });
+
+      const container = document.getElementById('methodsSummaryContainer');
+      if (methodNames.length === 0) {
+        container.innerHTML = '<div class="card text-muted">No payment methods configured.</div>';
+        return;
+      }
+
+      container.innerHTML = methodNames.map((modeName, idx) => {
+        const items = filtered.filter(p => p.mode === modeName);
+        const total = items.reduce((s, p) => s + p.amount, 0);
+        const conf = items.filter(p => p.isConfirmed).reduce((s, p) => s + p.amount, 0);
+        const unconf = items.filter(p => !p.isConfirmed).reduce((s, p) => s + p.amount, 0);
+
+        const rowsHtml = items.length > 0
+          ? items.map(p => `
+              <div class="flex-between" style="padding:8px 0; border-top:1px dashed var(--border); font-size:0.86rem;">
+                <div>
+                  <strong>${p.order.customer.name}</strong>
+                  <span class="text-muted" style="font-size:0.78rem;">(#${p.orderId} • ${formatDateDDMMYYYY(p.paymentDate)})</span>
+                  <div style="font-size:0.82rem; font-weight:700; color:#1e293b;">${formatINR(p.amount)}</div>
+                </div>
+                <div>
+                  ${p.isConfirmed
+                    ? `<button type="button" class="btn btn-secondary btn-sm" style="font-size:0.75rem;" onclick="toggleConfirm(${p.id}, false)">🟢 Confirmed ✓</button>`
+                    : `<button type="button" class="btn btn-success btn-sm" style="font-size:0.75rem;" onclick="toggleConfirm(${p.id}, true)">🟡 Confirm Receipt</button>`
+                  }
+                </div>
+              </div>
+            `).join('')
+          : '<p class="text-muted" style="padding-top:8px; font-size:0.82rem;">No payments received via this method in selected range.</p>';
+
+        return `
+          <div class="card" style="border-left:4px solid #d97706;">
+            <div class="flex-between" style="cursor:pointer; user-select:none;" onclick="toggleMethodCard(${idx})">
+              <div>
+                <div class="card-title">${modeName} <span class="text-muted" style="font-size:0.8rem;">(${items.length})</span></div>
+                <div style="font-size:0.78rem; margin-top:2px;">
+                  <span style="color:#16a34a; font-weight:600;">🟢 ${formatINR(conf)}</span> •
+                  <span style="color:#ca8a04; font-weight:600;">🟡 ${formatINR(unconf)}</span>
+                </div>
+              </div>
+              <div style="text-align:right;">
+                <div style="font-size:1.1rem; font-weight:800; color:#b45309;">${formatINR(total)}</div>
+                <span id="mChev_${idx}" class="text-muted" style="font-size:0.8rem;">Tap for details ▾</span>
+              </div>
+            </div>
+
+            <div id="mDetails_${idx}" style="display:none; margin-top:8px;">
+              ${rowsHtml}
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function toggleMethodCard(idx) {
+      const box = document.getElementById(`mDetails_${idx}`);
+      const chev = document.getElementById(`mChev_${idx}`);
+      const hidden = box.style.display === 'none';
+      box.style.display = hidden ? 'block' : 'none';
+      chev.textContent = hidden ? 'Hide details ▴' : 'Tap for details ▾';
+    }
+
+    async function toggleConfirm(paymentId, isConfirmed) {
+      try {
+        await apiRequest(`api/payments/${paymentId}/confirm`, 'PATCH', { isConfirmed });
+        await loadCollections();
+      } catch (err) {
+        alert(err.message);
+      }
+    }
+
+    loadCollections();
+  </script>
+</body>
+</html>

@@ -6,7 +6,6 @@
   <title>Delivery Planner - Groundnut Oil OMS</title>
   <link rel="stylesheet" href="css/style.css" />
   <style>
-    /* Toggle Switch */
     .switch-wrap {
       display: flex;
       align-items: center;
@@ -57,6 +56,10 @@
 <body>
   <header class="app-header">
     <h1>🚚 Delivery Planner</h1>
+    <div style="display:flex; gap:6px;">
+      <button type="button" class="btn btn-sm" style="background:#fff; color:#b45309;" onclick="openQuickRoundModal()">+ Round</button>
+      <button type="button" class="btn btn-sm" style="background:#fef3c7; color:#78350f;" onclick="openManageRoundsModal()">⚙ Rounds</button>
+    </div>
   </header>
 
   <main class="container">
@@ -69,7 +72,7 @@
         </div>
         <div class="form-group" style="margin-bottom:8px; display:flex; flex-direction:column; justify-content:flex-end;">
           <button type="button" class="btn btn-secondary btn-block" id="allPendingBtn" onclick="toggleAllPending()">
-            Showing: All Pending
+            Showing: All Dates
           </button>
         </div>
       </div>
@@ -107,11 +110,52 @@
     </section>
   </main>
 
+  <!-- QUICK ADD ROUND MODAL -->
+  <div class="modal-backdrop" id="quickRoundModal">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h3>Add New Round</h3>
+        <button class="close-btn" onclick="closeQuickRoundModal()">×</button>
+      </div>
+      <form id="quickRoundForm">
+        <div class="form-group">
+          <label>Round Name (Max 15 chars) *</label>
+          <input type="text" id="newRoundNameInput" maxlength="15" placeholder="e.g., Morning-West" required />
+          <div class="text-muted" style="font-size:0.75rem; margin-top:4px;">
+            <span id="roundCharCount">0</span> / 15 characters
+          </div>
+        </div>
+        <div class="form-group">
+          <label>Delivery Round Date *</label>
+          <input type="date" id="newRoundDateInput" required />
+        </div>
+        <button type="submit" class="btn btn-primary btn-block mt-2">Save Round</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- MANAGE ROUNDS MODAL -->
+  <div class="modal-backdrop" id="manageRoundsModal">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h3>Manage Delivery Rounds</h3>
+        <button class="close-btn" onclick="closeManageRoundsModal()">×</button>
+      </div>
+      <div id="manageRoundsList" style="max-height:60vh; overflow-y:auto;"></div>
+    </div>
+  </div>
+
   <script src="js/common.js"></script>
   <script>
     renderBottomNav('planner');
     let allOrders = [];
+    let allRounds = [];
     let currentTab = 'locality';
+    let pendingAssignTarget = null;
+
+    document.getElementById('newRoundNameInput').addEventListener('input', (e) => {
+      document.getElementById('roundCharCount').textContent = e.target.value.length;
+    });
 
     function switchPlannerTab(tab) {
       currentTab = tab;
@@ -127,11 +171,9 @@
       const val = document.getElementById('planDate').value;
       const btn = document.getElementById('allPendingBtn');
       if (val) {
-        btn.textContent = 'Show All Pending';
-        btn.classList.remove('btn-primary');
-        btn.classList.add('btn-secondary');
+        btn.textContent = 'Show All Dates';
       } else {
-        btn.textContent = 'Showing: All Pending';
+        btn.textContent = 'Showing: All Dates';
       }
       renderPlanner();
     }
@@ -143,17 +185,35 @@
 
     async function loadPlannerData() {
       try {
-        allOrders = await apiRequest('api/orders');
+        const [orders, rounds] = await Promise.all([
+          apiRequest('api/orders'),
+          apiRequest('api/rounds'),
+        ]);
+        allOrders = orders;
+        allRounds = rounds;
         renderPlanner();
       } catch (err) {
         alert(err.message);
       }
     }
 
-    function getFilteredPendingOrders() {
+    function buildRoundOptionsHtml(selectedVal, includeUnassignedLabel = 'Unassigned') {
+      let html = `<option value="" ${!selectedVal ? 'selected' : ''}>${includeUnassignedLabel}</option>`;
+      allRounds.forEach(r => {
+        const sel = selectedVal === r.label ? 'selected' : '';
+        html += `<option value="${r.label}" ${sel}>${r.label}</option>`;
+      });
+      if (selectedVal && !allRounds.some(r => r.label === selectedVal)) {
+        html += `<option value="${selectedVal}" selected>${selectedVal}</option>`;
+      }
+      html += `<option value="__NEW__">+ Add New Round...</option>`;
+      return html;
+    }
+
+    function getDateFilteredOrders(onlyPending = true) {
       const dateFilter = document.getElementById('planDate').value;
       return allOrders.filter(o => {
-        if (o.deliveryStatus !== 'Pending') return false;
+        if (onlyPending && o.deliveryStatus !== 'Pending') return false;
         if (dateFilter) {
           const dStr = o.deliveryDate ? formatDateInput(o.deliveryDate) : '';
           if (dStr !== dateFilter) return false;
@@ -175,10 +235,10 @@
     // ==========================================
     function renderLocalityPlanning() {
       const showAssigned = document.getElementById('showAssignedToggle').checked;
-      let orders = getFilteredPendingOrders();
+      let orders = getDateFilteredOrders(true);
 
       if (!showAssigned) {
-        orders = orders.filter(o => o.deliveryRound === null);
+        orders = orders.filter(o => !o.deliveryRound);
       }
 
       const container = document.getElementById('localityGroupsContainer');
@@ -187,7 +247,6 @@
         return;
       }
 
-      // Group orders by Locality
       const groups = {};
       orders.forEach(o => {
         const locName = o.customer.locality ? o.customer.locality.name : 'Unassigned Locality';
@@ -208,15 +267,10 @@
               <div>
                 <strong>#${o.id} • ${o.customer.name}</strong>
                 <span class="badge badge-info" style="margin-left:4px;">${o.qty} Units</span>
-                ${o.deliveryRound ? `<span class="badge badge-warning">Round ${o.deliveryRound}</span>` : ''}
+                ${o.deliveryRound ? `<span class="badge badge-warning">${o.deliveryRound}</span>` : ''}
               </div>
-              <select style="width:auto; padding:5px 8px; font-size:0.82rem;" onchange="assignSingleRound(${o.id}, this.value)">
-                <option value="" ${o.deliveryRound === null ? 'selected' : ''}>Unassigned</option>
-                <option value="1" ${o.deliveryRound === 1 ? 'selected' : ''}>Round 1</option>
-                <option value="2" ${o.deliveryRound === 2 ? 'selected' : ''}>Round 2</option>
-                <option value="3" ${o.deliveryRound === 3 ? 'selected' : ''}>Round 3</option>
-                <option value="4" ${o.deliveryRound === 4 ? 'selected' : ''}>Round 4</option>
-                <option value="5" ${o.deliveryRound === 5 ? 'selected' : ''}>Round 5</option>
+              <select style="width:auto; max-width:165px; padding:5px 8px; font-size:0.8rem;" onchange="onSingleRoundSelect(${o.id}, this)">
+                ${buildRoundOptionsHtml(o.deliveryRound, 'Unassigned')}
               </select>
             </div>
             <div class="text-muted" style="font-size:0.8rem; margin-top:2px;">
@@ -234,13 +288,8 @@
                 <div class="text-muted" style="font-size:0.82rem;">${locOrders.length} Orders | <strong>${totalUnits} Units</strong></div>
               </div>
               <div style="display:flex; gap:6px; align-items:center;">
-                <select id="bulkRound_${idx}" style="width:auto; padding:6px 8px; font-size:0.82rem;">
-                  <option value="1">Round 1</option>
-                  <option value="2">Round 2</option>
-                  <option value="3">Round 3</option>
-                  <option value="4">Round 4</option>
-                  <option value="5">Round 5</option>
-                  <option value="">Clear Round</option>
+                <select id="bulkRound_${idx}" style="width:auto; max-width:155px; padding:6px 8px; font-size:0.8rem;" onchange="onBulkDropdownChange(this, [${orderIds.join(',')}])">
+                  ${buildRoundOptionsHtml(allRounds[0]?.label || '', 'Clear Round')}
                 </select>
                 <button class="btn btn-primary btn-sm" onclick="bulkAssignLocality([${orderIds.join(',')}], 'bulkRound_${idx}')">Assign All</button>
               </div>
@@ -251,27 +300,37 @@
       }).join('');
     }
 
-    async function assignSingleRound(orderId, roundVal) {
-      const selectedDate = document.getElementById('planDate').value;
-      try {
-        await apiRequest('api/orders/assign-round', 'PATCH', {
-          orderIds: [orderId],
-          deliveryRound: roundVal === '' ? null : Number(roundVal),
-          deliveryDate: selectedDate || undefined,
-        });
-        loadPlannerData();
-      } catch (err) {
-        alert(err.message);
+    function onSingleRoundSelect(orderId, selectEl) {
+      if (selectEl.value === '__NEW__') {
+        selectEl.value = '';
+        openQuickRoundModal([orderId]);
+        return;
+      }
+      assignRoundsToOrders([orderId], selectEl.value);
+    }
+
+    function onBulkDropdownChange(selectEl, orderIds) {
+      if (selectEl.value === '__NEW__') {
+        selectEl.value = '';
+        openQuickRoundModal(orderIds);
       }
     }
 
     async function bulkAssignLocality(orderIds, selectId) {
       const roundVal = document.getElementById(selectId).value;
+      if (roundVal === '__NEW__') {
+        openQuickRoundModal(orderIds);
+        return;
+      }
+      assignRoundsToOrders(orderIds, roundVal);
+    }
+
+    async function assignRoundsToOrders(orderIds, roundLabel) {
       const selectedDate = document.getElementById('planDate').value;
       try {
         await apiRequest('api/orders/assign-round', 'PATCH', {
           orderIds,
-          deliveryRound: roundVal === '' ? null : Number(roundVal),
+          deliveryRound: roundLabel === '' ? null : roundLabel,
           deliveryDate: selectedDate || undefined,
         });
         loadPlannerData();
@@ -281,10 +340,100 @@
     }
 
     // ==========================================
-    // 2. ROUND-WISE TRIP & LOAD SUMMARY VIEW
+    // 2. QUICK ADD & MANAGE ROUNDS MODALS
+    // ==========================================
+    function openQuickRoundModal(orderIdsToAssign = null) {
+      pendingAssignTarget = orderIdsToAssign;
+      document.getElementById('newRoundNameInput').value = '';
+      document.getElementById('roundCharCount').textContent = '0';
+      const filterDate = document.getElementById('planDate').value;
+      document.getElementById('newRoundDateInput').value = filterDate || new Date().toISOString().split('T')[0];
+      document.getElementById('quickRoundModal').classList.add('open');
+      setTimeout(() => document.getElementById('newRoundNameInput').focus(), 100);
+    }
+
+    function closeQuickRoundModal() {
+      pendingAssignTarget = null;
+      document.getElementById('quickRoundModal').classList.remove('open');
+    }
+
+    document.getElementById('quickRoundForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const name = document.getElementById('newRoundNameInput').value.trim();
+      const roundDate = document.getElementById('newRoundDateInput').value;
+      if (!name || !roundDate) return;
+      try {
+        const created = await apiRequest('api/rounds', 'POST', { name, roundDate });
+        const targetOrders = pendingAssignTarget;
+        closeQuickRoundModal();
+        if (targetOrders && targetOrders.length > 0) {
+          await assignRoundsToOrders(targetOrders, created.label);
+        } else {
+          await loadPlannerData();
+        }
+      } catch (err) {
+        alert(err.message);
+      }
+    });
+
+    function openManageRoundsModal() {
+      renderManageRoundsList();
+      document.getElementById('manageRoundsModal').classList.add('open');
+    }
+
+    function closeManageRoundsModal() {
+      document.getElementById('manageRoundsModal').classList.remove('open');
+    }
+
+    function renderManageRoundsList() {
+      const list = document.getElementById('manageRoundsList');
+      if (allRounds.length === 0) {
+        list.innerHTML = '<p class="text-muted">No custom rounds created yet. Tap "+ Round" to add one.</p>';
+        return;
+      }
+      list.innerHTML = allRounds.map(r => `
+        <div style="padding:10px 0; border-bottom:1px solid var(--border);">
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-bottom:6px;">
+            <input type="text" id="editRoundName_${r.id}" value="${r.name}" maxlength="15" style="padding:6px 8px; font-size:0.86rem;" />
+            <input type="date" id="editRoundDate_${r.id}" value="${formatDateInput(r.roundDate)}" style="padding:6px 8px; font-size:0.86rem;" />
+          </div>
+          <div style="display:flex; gap:6px; justify-content:flex-end;">
+            <button type="button" class="btn btn-primary btn-sm" onclick="renameRound(${r.id})">Save</button>
+            <button type="button" class="btn btn-danger btn-sm" onclick="deleteRound(${r.id}, '${r.label.replace(/'/g, "\\'")}')">Delete</button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    async function renameRound(id) {
+      const name = document.getElementById(`editRoundName_${id}`).value.trim();
+      const roundDate = document.getElementById(`editRoundDate_${id}`).value;
+      if (!name || !roundDate) return alert('Round name and date are required.');
+      try {
+        await apiRequest(`api/rounds/${id}`, 'PUT', { name, roundDate });
+        await loadPlannerData();
+        renderManageRoundsList();
+      } catch (err) {
+        alert(err.message);
+      }
+    }
+
+    async function deleteRound(id, label) {
+      if (!confirm(`Delete round "${label}"? Any orders assigned to it will become Unassigned.`)) return;
+      try {
+        await apiRequest(`api/rounds/${id}`, 'DELETE');
+        await loadPlannerData();
+        renderManageRoundsList();
+      } catch (err) {
+        alert(err.message);
+      }
+    }
+
+    // ==========================================
+    // 3. ROUND-WISE TRIP & LOAD SUMMARY VIEW (SHOWS PENDING + DELIVERED)
     // ==========================================
     function renderRoundSummary() {
-      const orders = getFilteredPendingOrders().filter(o => o.deliveryRound !== null);
+      const orders = getDateFilteredOrders(false).filter(o => o.deliveryRound);
       const container = document.getElementById('roundGroupsContainer');
 
       if (orders.length === 0) {
@@ -292,7 +441,6 @@
         return;
       }
 
-      // Group by Round number
       const rounds = {};
       orders.forEach(o => {
         const r = o.deliveryRound;
@@ -300,39 +448,52 @@
         rounds[r].push(o);
       });
 
-      const sortedRoundNums = Object.keys(rounds).map(Number).sort((a, b) => a - b);
+      const sortedRoundNames = Object.keys(rounds).sort((a, b) => a.localeCompare(b));
 
-      container.innerHTML = sortedRoundNums.map(rNum => {
-        const rOrders = rounds[rNum];
+      container.innerHTML = sortedRoundNames.map(rName => {
+        const rOrders = rounds[rName];
         const totalUnits = rOrders.reduce((s, o) => s + o.qty, 0);
+        const deliveredOrders = rOrders.filter(o => o.deliveryStatus === 'Delivered');
+        const remainingUnits = rOrders.filter(o => o.deliveryStatus === 'Pending').reduce((s, o) => s + o.qty, 0);
         const totalCollect = rOrders.reduce((s, o) => s + o.balanceDue, 0);
 
-        const stopsHtml = rOrders.map(o => `
-          <div style="border-top:1px solid #e2e8f0; padding:10px 0;">
-            <div class="flex-between">
-              <div>
-                <strong>#${o.id} • ${o.customer.name}</strong>
-                <span class="badge badge-info" style="margin-left:4px;">${o.qty} Units</span>
+        const stopsHtml = rOrders.map(o => {
+          const isDel = o.deliveryStatus === 'Delivered';
+          return `
+            <div style="border-top:1px solid #e2e8f0; padding:10px 0; ${isDel ? 'background:#f0fdf4; margin:0 -12px; padding:10px 12px;' : ''}">
+              <div class="flex-between">
+                <div>
+                  <strong>#${o.id} • ${o.customer.name}</strong>
+                  <span class="badge badge-info" style="margin-left:4px;">${o.qty} Units</span>
+                  ${isDel ? `<span class="badge badge-success" style="margin-left:4px;">✓ Delivered</span>` : ''}
+                </div>
+                <a href="tel:${o.customer.mobileNo}" class="btn btn-secondary btn-sm">📞 Call</a>
               </div>
-              <a href="tel:${o.customer.mobileNo}" class="btn btn-secondary btn-sm">📞 Call</a>
+              ${renderDynamicAddress(o.customer)}
+              <div class="flex-between mt-1" style="font-size:0.84rem;">
+                <span>To Collect: <strong style="color:${o.balanceDue > 0 ? '#dc2626' : '#16a34a'};">${formatINR(o.balanceDue)}</strong> (${o.paymentStatus})</span>
+                ${isDel
+                  ? `<span style="color:#16a34a; font-weight:700; font-size:0.82rem;">🚚 Completed</span>`
+                  : `<button class="btn btn-success btn-sm" onclick="markDeliveredFromPlanner(${o.id})">✓ Delivered</button>`
+                }
+              </div>
             </div>
-            ${renderDynamicAddress(o.customer)}
-            <div class="flex-between mt-1" style="font-size:0.84rem;">
-              <span>To Collect: <strong style="color:${o.balanceDue > 0 ? '#dc2626' : '#16a34a'};">${formatINR(o.balanceDue)}</strong> (${o.paymentStatus})</span>
-              <button class="btn btn-success btn-sm" onclick="markDeliveredFromPlanner(${o.id})">✓ Delivered</button>
-            </div>
-          </div>
-        `).join('');
+          `;
+        }).join('');
 
         return `
           <div class="card" style="border-top:4px solid #d97706;">
             <div style="background:#fef3c7; padding:10px 12px; border-radius:8px; margin-bottom:10px;">
               <div class="flex-between">
-                <strong style="font-size:1.05rem; color:#b45309;">🚛 Round ${rNum} (${rOrders.length} Stops)</strong>
-                <span class="badge badge-warning" style="font-size:0.85rem;">Load: ${totalUnits} Units</span>
+                <strong style="font-size:1.02rem; color:#b45309;">🚛 ${rName}</strong>
+                <span class="badge badge-warning" style="font-size:0.82rem;">Total Load: ${totalUnits} U</span>
               </div>
-              <div style="font-size:0.88rem; color:#78350f; margin-top:4px;">
-                Cash / Balance to Collect: <strong>${formatINR(totalCollect)}</strong>
+              <div class="flex-between" style="font-size:0.84rem; color:#78350f; margin-top:4px;">
+                <span>Delivered: <strong>${deliveredOrders.length} / ${rOrders.length} Stops</strong></span>
+                <span>Remaining Load: <strong>${remainingUnits} Units</strong></span>
+              </div>
+              <div style="font-size:0.84rem; color:#78350f; margin-top:2px;">
+                Balance to Collect: <strong>${formatINR(totalCollect)}</strong>
               </div>
             </div>
             ${stopsHtml}

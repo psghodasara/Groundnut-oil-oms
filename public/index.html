@@ -5,39 +5,97 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Dashboard - Groundnut Oil OMS</title>
   <link rel="stylesheet" href="css/style.css" />
+  <style>
+    /* 6-Stage Order Card Color Progression */
+    .stage-1 { background: #f8fafc; border-left: 5px solid #94a3b8; } /* Order Received */
+    .stage-2 { background: #eff6ff; border-left: 5px solid #3b82f6; } /* Delivery Planned */
+    .stage-3 { background: #fffbeb; border-left: 5px solid #f59e0b; } /* Delivered (Due) */
+    .stage-4 { background: #fefce8; border-left: 5px solid #eab308; } /* Payment Done (Unconfirmed) */
+    .stage-5 { background: #ecfeff; border-left: 5px solid #06b6d4; } /* Payment Confirmed & Del Pending */
+    .stage-6 { background: #dcfce7; border-left: 5px solid #16a34a; } /* All Completed */
+
+    /* Horizontal Scrollable Stage Filter Chips */
+    .stage-chips {
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      padding-bottom: 6px;
+      margin-bottom: 10px;
+      scrollbar-width: none;
+    }
+    .stage-chips::-webkit-scrollbar { display: none; }
+    .chip-btn {
+      white-space: nowrap;
+      border: 1px solid #cbd5e1;
+      background: #fff;
+      color: var(--text);
+      padding: 6px 11px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .chip-btn.active {
+      background: var(--primary-dark);
+      color: #fff;
+      border-color: var(--primary-dark);
+    }
+    .symbol-strip {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      font-size: 0.9rem;
+    }
+  </style>
 </head>
 <body>
   <header class="app-header">
     <h1>🥜 Groundnut Oil OMS</h1>
-    <a href="add-order.html" class="btn btn-sm" style="background:#fff; color:#b45309;">+ New Order</a>
+    <div style="display:flex; gap:6px;">
+      <a href="collections.html" class="btn btn-sm" style="background:#fef3c7; color:#78350f;">💰 Collections</a>
+      <a href="add-order.html" class="btn btn-sm" style="background:#fff; color:#b45309;">+ Order</a>
+    </div>
   </header>
 
   <main class="container">
     <!-- KPI SUMMARY CARDS -->
-    <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:14px;">
+    <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:12px;">
       <div class="card" style="margin:0; border-left:4px solid #d97706;">
         <div class="text-muted" style="font-size:0.78rem;">Latest Lot Stock (<span id="kpiLotCode">-</span>)</div>
-        <div id="kpiLotStock" style="font-size:1.3rem; font-weight:800; color:#b45309;">0 Units</div>
+        <div id="kpiLotStock" style="font-size:1.25rem; font-weight:800; color:#b45309;">0 Units</div>
       </div>
       <div class="card" style="margin:0; border-left:4px solid #2563eb;">
         <div class="text-muted" style="font-size:0.78rem;">Pending Deliveries</div>
-        <div id="kpiPendingDeliveries" style="font-size:1.3rem; font-weight:800; color:#1d4ed8;">0</div>
+        <div id="kpiPendingDeliveries" style="font-size:1.25rem; font-weight:800; color:#1d4ed8;">0</div>
       </div>
       <div class="card" style="margin:0; border-left:4px solid #dc2626;">
         <div class="text-muted" style="font-size:0.78rem;">Pending Collection</div>
-        <div id="kpiPendingCollection" style="font-size:1.3rem; font-weight:800; color:#dc2626;">₹0</div>
+        <div id="kpiPendingCollection" style="font-size:1.25rem; font-weight:800; color:#dc2626;">₹0</div>
       </div>
       <div class="card" style="margin:0; border-left:4px solid #16a34a;">
         <div class="text-muted" style="font-size:0.78rem;">Total Orders</div>
-        <div id="kpiTotalOrders" style="font-size:1.3rem; font-weight:800; color:#15803d;">0</div>
+        <div id="kpiTotalOrders" style="font-size:1.25rem; font-weight:800; color:#15803d;">0</div>
       </div>
     </div>
 
-    <!-- COLLAPSIBLE FILTER BAR -->
+    <!-- QUICK STAGE FILTER CHIPS -->
+    <div class="stage-chips" id="stageChipsBar"></div>
+
+    <!-- COLLAPSIBLE FILTER & SORT BAR -->
     <div class="card" style="padding:10px 12px;">
       <div class="flex-between" style="cursor:pointer;" onclick="toggleFilterBox()">
-        <strong style="font-size:0.9rem;">🔍 Filter Orders ▾</strong>
-        <button type="button" class="btn btn-secondary btn-sm" onclick="event.stopPropagation(); resetFilters();">Reset</button>
+        <strong style="font-size:0.88rem;">🔍 Filter & Sort ▾</strong>
+        <div style="display:flex; gap:6px; align-items:center;" onclick="event.stopPropagation();">
+          <select id="sortOrders" onchange="renderOrders()" style="padding:4px 8px; font-size:0.8rem; width:auto;">
+            <option value="latest">Sort: Latest First</option>
+            <option value="oldest">Sort: Oldest First</option>
+            <option value="action_first">Sort: Action Needed First</option>
+            <option value="completed_first">Sort: Completed First</option>
+            <option value="del_date">Sort: Delivery Date</option>
+            <option value="due_desc">Sort: Highest Due</option>
+          </select>
+          <button type="button" class="btn btn-secondary btn-sm" onclick="resetFilters();">Reset</button>
+        </div>
       </div>
       <div id="filterControls" style="display:none; margin-top:10px; padding-top:8px; border-top:1px dashed var(--border);">
         <div class="form-row">
@@ -50,11 +108,6 @@
             <select id="filterRound" onchange="renderOrders()">
               <option value="">All Rounds</option>
               <option value="unassigned">Unassigned</option>
-              <option value="1">Round 1</option>
-              <option value="2">Round 2</option>
-              <option value="3">Round 3</option>
-              <option value="4">Round 4</option>
-              <option value="5">Round 5</option>
             </select>
           </div>
         </div>
@@ -76,6 +129,11 @@
           </div>
         </div>
       </div>
+    </div>
+
+    <!-- LEGEND BAR -->
+    <div class="text-muted" style="font-size:0.73rem; margin-bottom:8px; padding:0 4px;">
+      📝 Planned • 🚚 Delivered • 🟠💰 Partial • 🟡💰 Paid (Unconfirmed) • 🟢💰 Confirmed • ✅ Done
     </div>
 
     <!-- ORDERS LIST -->
@@ -100,11 +158,7 @@
         </div>
         <div class="form-group">
           <label>Payment Mode *</label>
-          <select id="modalPayMode" required>
-            <option value="Cash">Cash</option>
-            <option value="GPay">GPay</option>
-            <option value="Bank Transfer">Bank Transfer</option>
-          </select>
+          <select id="modalPayMode" required></select>
         </div>
         <div class="form-group">
           <label>Amount Received (₹) *</label>
@@ -153,11 +207,6 @@
             <label>Delivery Round</label>
             <select id="editDeliveryRound">
               <option value="">-- Unassigned --</option>
-              <option value="1">Round 1</option>
-              <option value="2">Round 2</option>
-              <option value="3">Round 3</option>
-              <option value="4">Round 4</option>
-              <option value="5">Round 5</option>
             </select>
           </div>
           <div class="form-group">
@@ -179,6 +228,71 @@
     let allOrders = [];
     let allLocalities = [];
     let allLots = [];
+    let allRounds = [];
+    let allPaymentMethods = [];
+    let activeStageFilter = 'all';
+
+    const STAGE_LABELS = {
+      1: 'Order Received',
+      2: 'Delivery Planned',
+      3: 'Delivered (Pay Due)',
+      4: 'Paid (Unconfirmed)',
+      5: 'Confirmed & Undelivered',
+      6: 'Completed',
+    };
+
+    function getStatusSymbols(o) {
+      if (o.stageCode === 6) {
+        return '🚚 🟢💰 ✅';
+      }
+      const icons = [];
+      if (o.deliveryStatus === 'Delivered') {
+        icons.push('🚚');
+      } else if (o.deliveryRound) {
+        icons.push('📝');
+      }
+
+      if (o.paymentStatus === 'Paid') {
+        icons.push(o.allPaymentsConfirmed ? '🟢💰' : '🟡💰');
+      } else if (o.paymentStatus === 'Partial') {
+        icons.push('🟠💰');
+      }
+      return icons.join(' ');
+    }
+
+    function renderStageChips() {
+      const counts = {
+        all: allOrders.length,
+        plan_pending: allOrders.filter(o => o.deliveryStatus === 'Pending' && !o.deliveryRound).length,
+        del_pending: allOrders.filter(o => o.deliveryStatus === 'Pending').length,
+        pay_pending: allOrders.filter(o => o.balanceDue > 0).length,
+        unconfirmed: allOrders.filter(o => o.paymentStatus === 'Paid' && !o.allPaymentsConfirmed).length,
+        confirmed_undeliv: allOrders.filter(o => o.stageCode === 5).length,
+        completed: allOrders.filter(o => o.stageCode === 6).length,
+      };
+
+      const chips = [
+        { key: 'all', label: `All (${counts.all})` },
+        { key: 'plan_pending', label: `⏳ Plan Pending (${counts.plan_pending})` },
+        { key: 'del_pending', label: `🚚 Deliv Pending (${counts.del_pending})` },
+        { key: 'pay_pending', label: `🟠 Pay Pending (${counts.pay_pending})` },
+        { key: 'unconfirmed', label: `🟡 Unconfirmed (${counts.unconfirmed})` },
+        { key: 'confirmed_undeliv', label: `🟢 Conf & Undeliv (${counts.confirmed_undeliv})` },
+        { key: 'completed', label: `✅ Completed (${counts.completed})` },
+      ];
+
+      document.getElementById('stageChipsBar').innerHTML = chips.map(c => `
+        <button type="button" class="chip-btn ${activeStageFilter === c.key ? 'active' : ''}" onclick="setStageFilter('${c.key}')">
+          ${c.label}
+        </button>
+      `).join('');
+    }
+
+    function setStageFilter(key) {
+      activeStageFilter = key;
+      renderStageChips();
+      renderOrders();
+    }
 
     function openEditOrderModal(orderId) {
       const order = allOrders.find(o => o.id === orderId);
@@ -186,6 +300,14 @@
 
       document.getElementById('editOrderLabel').textContent = order.id;
       document.getElementById('editOrderId').value = order.id;
+
+      const editRoundSel = document.getElementById('editDeliveryRound');
+      editRoundSel.innerHTML = '<option value="">-- Unassigned --</option>' +
+        allRounds.map(r => `<option value="${r.label}">${r.label}</option>`).join('');
+      if (order.deliveryRound && !allRounds.some(r => r.label === order.deliveryRound)) {
+        editRoundSel.innerHTML += `<option value="${order.deliveryRound}">${order.deliveryRound}</option>`;
+      }
+      editRoundSel.value = order.deliveryRound || '';
 
       const lotSelect = document.getElementById('editPurchaseLotId');
       lotSelect.innerHTML = allLots.map(l =>
@@ -197,7 +319,6 @@
       document.getElementById('editUnitPrice').value = order.unitPrice;
       document.getElementById('editOrderDate').value = formatDateInput(order.orderDate);
       document.getElementById('editDeliveryDate').value = formatDateInput(order.deliveryDate);
-      document.getElementById('editDeliveryRound').value = order.deliveryRound || '';
       document.getElementById('editDeliveryStatus').value = order.deliveryStatus;
 
       document.getElementById('editOrderModal').classList.add('open');
@@ -241,22 +362,34 @@
 
     async function loadDashboard() {
       try {
-        const [summary, orders, localities, lots] = await Promise.all([
+        const [summary, orders, localities, lots, rounds, payMethods] = await Promise.all([
           apiRequest('api/dashboard-summary'),
           apiRequest('api/orders'),
           apiRequest('api/localities'),
           apiRequest('api/lots'),
+          apiRequest('api/rounds'),
+          apiRequest('api/payment-methods'),
         ]);
-
         allLots = lots;
+        allRounds = rounds;
+        allPaymentMethods = payMethods;
+        allOrders = orders;
+        allLocalities = localities;
+
+        const fRoundSel = document.getElementById('filterRound');
+        const currRound = fRoundSel.value;
+        fRoundSel.innerHTML = '<option value="">All Rounds</option><option value="unassigned">Unassigned</option>' +
+          allRounds.map(r => `<option value="${r.label}">${r.label}</option>`).join('');
+        fRoundSel.value = currRound;
+
+        const modalPayMode = document.getElementById('modalPayMode');
+        modalPayMode.innerHTML = allPaymentMethods.map(m => `<option value="${m.name}">${m.name}</option>`).join('');
 
         document.getElementById('kpiLotCode').textContent = summary.latestLotCode;
         document.getElementById('kpiLotStock').textContent = `${summary.latestLotStock} Units`;
         document.getElementById('kpiPendingDeliveries').textContent = `${summary.pendingDeliveries} (${summary.pendingDeliveryQty || 0} Units)`;
         document.getElementById('kpiPendingCollection').textContent = formatINR(summary.pendingCollection);
         document.getElementById('kpiTotalOrders').textContent = `${summary.totalOrders} (${summary.totalOrderQty || 0} Units)`;
-        allOrders = orders;
-        allLocalities = localities;
 
         const locSelect = document.getElementById('filterLocality');
         const currentLoc = locSelect.value;
@@ -264,6 +397,7 @@
           allLocalities.map(l => `<option value="${l.id}">${l.name}</option>`).join('');
         locSelect.value = currentLoc;
 
+        renderStageChips();
         renderOrders();
       } catch (err) {
         alert(err.message);
@@ -271,10 +405,13 @@
     }
 
     function resetFilters() {
+      activeStageFilter = 'all';
       document.getElementById('filterDate').value = '';
       document.getElementById('filterRound').value = '';
       document.getElementById('filterLocality').value = '';
       document.getElementById('filterPayment').value = '';
+      document.getElementById('sortOrders').value = 'latest';
+      renderStageChips();
       renderOrders();
     }
 
@@ -283,8 +420,16 @@
       const fRound = document.getElementById('filterRound').value;
       const fLoc = document.getElementById('filterLocality').value;
       const fPay = document.getElementById('filterPayment').value;
+      const sortBy = document.getElementById('sortOrders').value;
 
-      const filtered = allOrders.filter(o => {
+      let filtered = allOrders.filter(o => {
+        if (activeStageFilter === 'plan_pending' && !(o.deliveryStatus === 'Pending' && !o.deliveryRound)) return false;
+        if (activeStageFilter === 'del_pending' && o.deliveryStatus !== 'Pending') return false;
+        if (activeStageFilter === 'pay_pending' && o.balanceDue <= 0) return false;
+        if (activeStageFilter === 'unconfirmed' && !(o.paymentStatus === 'Paid' && !o.allPaymentsConfirmed)) return false;
+        if (activeStageFilter === 'confirmed_undeliv' && o.stageCode !== 5) return false;
+        if (activeStageFilter === 'completed' && o.stageCode !== 6) return false;
+
         if (fDate) {
           const dStr = o.deliveryDate ? formatDateInput(o.deliveryDate) : '';
           if (dStr !== fDate) return false;
@@ -296,6 +441,27 @@
         if (fLoc && String(o.customer.localityId) !== fLoc) return false;
         if (fPay && o.paymentStatus !== fPay) return false;
         return true;
+      });
+
+      filtered.sort((a, b) => {
+        if (sortBy === 'oldest') {
+          return new Date(a.orderDate) - new Date(b.orderDate) || a.id - b.id;
+        }
+        if (sortBy === 'action_first') {
+          return a.stageCode - b.stageCode || b.id - a.id;
+        }
+        if (sortBy === 'completed_first') {
+          return b.stageCode - a.stageCode || b.id - a.id;
+        }
+        if (sortBy === 'del_date') {
+          const da = a.deliveryDate ? new Date(a.deliveryDate).getTime() : Number.MAX_SAFE_INTEGER;
+          const db = b.deliveryDate ? new Date(b.deliveryDate).getTime() : Number.MAX_SAFE_INTEGER;
+          return da - db || b.id - a.id;
+        }
+        if (sortBy === 'due_desc') {
+          return b.balanceDue - a.balanceDue || b.id - a.id;
+        }
+        return new Date(b.orderDate) - new Date(a.orderDate) || b.id - a.id;
       });
 
       const container = document.getElementById('ordersList');
@@ -310,23 +476,36 @@
           o.paymentStatus === 'Partial' ? 'badge-warning' : 'badge-danger';
 
         const delBadgeClass = o.deliveryStatus === 'Delivered' ? 'badge-success' : 'badge-info';
+        const symbols = getStatusSymbols(o);
 
         const paymentsHistory = o.payments.length > 0
-          ? `<div style="margin-top:6px; font-size:0.8rem; color:#475569;">
-              <strong>Payments:</strong> ${o.payments.map(p => `${formatINR(p.amount)} (${p.mode} on ${formatDateDDMMYYYY(p.paymentDate)})`).join(', ')}
+          ? `<div style="margin-top:8px; padding-top:6px; border-top:1px dashed #cbd5e1; font-size:0.8rem; color:#334155;">
+              <strong>Payments:</strong>
+              ${o.payments.map(p => `
+                <div class="flex-between" style="margin-top:4px;">
+                  <span>
+                    ${p.isConfirmed ? '🟢' : '🟡'} ${formatINR(p.amount)} (${p.mode} on ${formatDateDDMMYYYY(p.paymentDate)})
+                  </span>
+                  ${p.isConfirmed
+                    ? `<button type="button" class="btn btn-secondary btn-sm" style="padding:2px 6px; font-size:0.72rem;" onclick="toggleConfirmPayment(${p.id}, false)">Confirmed ✓</button>`
+                    : `<button type="button" class="btn btn-success btn-sm" style="padding:2px 8px; font-size:0.72rem;" onclick="toggleConfirmPayment(${p.id}, true)">✓ Confirm</button>`
+                  }
+                </div>
+              `).join('')}
             </div>`
           : '';
 
         return `
-          <div class="card" style="padding:10px 12px; margin-bottom:8px;">
+          <div class="card stage-${o.stageCode}" style="padding:10px 12px; margin-bottom:8px;">
             <!-- COMPACT SINGLE-LINE SUMMARY HEADER (TAP TO EXPAND) -->
             <div class="flex-between" style="cursor:pointer; user-select:none;" onclick="toggleOrderCard(${o.id})">
-              <div style="font-weight:700; font-size:0.95rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
+              <div style="font-weight:700; font-size:0.94rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
                 ${o.customer.name}
               </div>
-              <div style="display:flex; align-items:center; gap:8px; flex-shrink:0;">
-                <span class="badge badge-info">${o.qty} Units</span>
-                <span class="text-muted" style="font-size:0.82rem;">${formatDateDDMMYYYY(o.orderDate)}</span>
+              <div style="display:flex; align-items:center; gap:6px; flex-shrink:0;">
+                ${symbols ? `<span class="symbol-strip">${symbols}</span>` : ''}
+                <span class="badge badge-info">${o.qty} U</span>
+                <span class="text-muted" style="font-size:0.78rem;">${formatDateDDMMYYYY(o.orderDate)}</span>
                 <span id="chevron_${o.id}" style="color:var(--text-muted); font-size:0.85rem;">▾</span>
               </div>
             </div>
@@ -339,6 +518,7 @@
                   <a href="tel:${o.customer.mobileNo}" style="color:#2563eb; font-weight:600; font-size:0.88rem; text-decoration:none;">📞 ${o.customer.mobileNo}</a>
                 </div>
                 <div>
+                  <span class="badge" style="background:#e2e8f0; color:#334155;">${STAGE_LABELS[o.stageCode]}</span>
                   <span class="badge ${delBadgeClass}">${o.deliveryStatus}</span>
                   <span class="badge ${payBadgeClass}">${o.paymentStatus}</span>
                 </div>
@@ -346,14 +526,14 @@
 
               ${renderDynamicAddress(o.customer)}
 
-              <div style="background:#f8fafc; padding:8px 10px; border-radius:8px; margin-top:8px; font-size:0.85rem;">
+              <div style="background:rgba(255,255,255,0.75); padding:8px 10px; border-radius:8px; margin-top:8px; font-size:0.85rem;">
                 <div class="flex-between">
                   <span>Lot: <strong>${o.purchaseLot.lotCode}</strong></span>
                   <span>Qty: <strong>${o.qty} × ${formatINR(o.unitPrice)} = ${formatINR(o.totalAmount)}</strong></span>
                 </div>
                 <div class="flex-between mt-1">
                   <span>Order: ${formatDateDDMMYYYY(o.orderDate)} | Del: <strong>${formatDateDDMMYYYY(o.deliveryDate)}</strong></span>
-                  <span>Round: <strong>${o.deliveryRound ? 'Round ' + o.deliveryRound : 'Unassigned'}</strong></span>
+                  <span>Round: <strong>${o.deliveryRound ? o.deliveryRound : 'Unassigned'}</strong></span>
                 </div>
                 <div class="flex-between mt-1">
                   <span>Paid: <strong style="color:#16a34a;">${formatINR(o.totalPaid)}</strong></span>
@@ -399,6 +579,15 @@
           deliveryStatus: 'Delivered',
           deliveryDate: new Date().toISOString().split('T')[0],
         });
+        loadDashboard();
+      } catch (err) {
+        alert(err.message);
+      }
+    }
+
+    async function toggleConfirmPayment(paymentId, isConfirmed) {
+      try {
+        await apiRequest(`api/payments/${paymentId}/confirm`, 'PATCH', { isConfirmed });
         loadDashboard();
       } catch (err) {
         alert(err.message);
