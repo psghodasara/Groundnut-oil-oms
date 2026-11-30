@@ -48,12 +48,35 @@
       box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.25);
     }
     .fs-modal-header {
-      padding: 14px 16px;
+      padding: 12px 16px;
       background: #fffbeb;
       border-bottom: 1px solid #fde68a;
       display: flex;
       align-items: center;
       justify-content: space-between;
+    }
+    .fs-modal-tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      background: #f1f5f9;
+      padding: 4px;
+      gap: 4px;
+      border-bottom: 1px solid var(--border);
+    }
+    .fs-tab-btn {
+      border: none;
+      background: transparent;
+      padding: 8px 6px;
+      font-size: 0.84rem;
+      font-weight: 700;
+      color: var(--text-muted);
+      border-radius: 8px;
+      cursor: pointer;
+    }
+    .fs-tab-btn.active {
+      background: #fff;
+      color: #b45309;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
     }
     .fs-modal-body {
       padding: 14px 16px;
@@ -114,6 +137,30 @@
       padding: 2px 8px;
       cursor: pointer;
     }
+
+    /* Legend Reference Items inside Tab 2 */
+    .legend-symbol-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 7px 10px;
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      margin-bottom: 6px;
+      font-size: 0.83rem;
+    }
+    .legend-symbol-icon {
+      font-size: 1.1rem;
+      min-width: 44px;
+      text-align: center;
+    }
+    .legend-color-card {
+      padding: 8px 10px;
+      border-radius: 8px;
+      margin-bottom: 6px;
+      font-size: 0.82rem;
+    }
   </style>
 </head>
 <body>
@@ -146,22 +193,22 @@
       </div>
     </div>
 
-    <!-- COMPACT SINGLE-LINE FILTER & SORT TRIGGER BAR -->
+    <!-- COMPACT SINGLE-LINE FILTER, SORT & GUIDE TRIGGER BAR -->
     <div class="filter-bar-compact">
-      <button type="button" class="btn btn-primary btn-sm" onclick="openFilterModal()" style="white-space:nowrap;">
-        🔍 Filter & Sort
+      <button type="button" class="btn btn-primary btn-sm" onclick="openFilterModal('filter')" style="white-space:nowrap;">
+        🔍 Filter / Sort
       </button>
       <span id="activeFilterSummary" class="text-muted" style="font-size:0.78rem; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
         View All • Name ↑
       </span>
-      <button type="button" id="quickResetBtn" class="btn btn-secondary btn-sm" onclick="resetFilters()" style="display:none; padding:4px 8px; font-size:0.75rem;">
-        Reset
-      </button>
-    </div>
-
-    <!-- SYMBOL LEGEND BAR -->
-    <div class="text-muted" style="font-size:0.73rem; margin-bottom:8px; padding:0 4px;">
-      📝 Planned • 🚚 Delivered • 🪙 Partial • 💵 Full (Unconfirmed) • 💚💵 Confirmed • ✅ Done
+      <div style="display:flex; gap:4px; flex-shrink:0;">
+        <button type="button" id="quickResetBtn" class="btn btn-secondary btn-sm" onclick="resetFilters()" style="display:none; padding:4px 8px; font-size:0.75rem;">
+          Reset
+        </button>
+        <button type="button" class="btn btn-secondary btn-sm" onclick="openFilterModal('symbols')" style="padding:4px 8px; font-size:0.78rem;" title="Symbols & Color Guide">
+          🎨
+        </button>
+      </div>
     </div>
 
     <!-- ORDERS LIST -->
@@ -170,15 +217,26 @@
     </div>
   </main>
 
-  <!-- FILTER & SORT OVERLAY MODAL -->
+  <!-- TWO-TAB FILTER/SORT & SYMBOLS OVERLAY MODAL -->
   <div class="modal-backdrop" id="filterSortModal" onclick="if(event.target === this) closeFilterModal()">
     <div class="fs-modal-box">
       <div class="fs-modal-header">
-        <strong style="font-size:1rem; color:#92400e;">🔍 Filter & Sort Orders</strong>
+        <strong style="font-size:1rem; color:#92400e;">Orders View & Guide</strong>
         <button type="button" class="close-btn" onclick="closeFilterModal()">×</button>
       </div>
 
-      <div class="fs-modal-body">
+      <!-- TWO TABS AT TOP OF OVERLAY -->
+      <div class="fs-modal-tabs">
+        <button type="button" class="fs-tab-btn active" id="tabBtnFilter" onclick="switchOverlayTab('filter')">
+          🔍 Filter / Sort
+        </button>
+        <button type="button" class="fs-tab-btn" id="tabBtnSymbols" onclick="switchOverlayTab('symbols')">
+          🎨 Symbols & Colors
+        </button>
+      </div>
+
+      <!-- TAB 1: FILTER & SORT CONTROLS -->
+      <div class="fs-modal-body" id="overlayTabFilter">
         <!-- 1. SORT BY SECTION (DEFAULT: ALPHABETICAL NAME ASC) -->
         <div style="margin-bottom:14px;">
           <div class="flex-between">
@@ -255,9 +313,74 @@
         </div>
       </div>
 
-      <div class="fs-modal-footer">
+      <!-- TAB 2: SYMBOLS & 6-STAGE COLOR GUIDE -->
+      <div class="fs-modal-body" id="overlayTabSymbols" style="display:none;">
+        <div style="font-size:0.78rem; font-weight:700; color:var(--text-muted); text-transform:uppercase; margin-bottom:8px;">
+          Status Symbols Meaning
+        </div>
+
+        <div class="legend-symbol-item">
+          <span class="legend-symbol-icon">📝</span>
+          <div><strong>Delivery Planned:</strong> Delivery round assigned, awaiting delivery.</div>
+        </div>
+        <div class="legend-symbol-item">
+          <span class="legend-symbol-icon">🚚</span>
+          <div><strong>Delivered:</strong> Oil tins delivered to customer.</div>
+        </div>
+        <div class="legend-symbol-item">
+          <span class="legend-symbol-icon">🪙</span>
+          <div><strong>Partial Payment:</strong> Part amount received, balance still due.</div>
+        </div>
+        <div class="legend-symbol-item">
+          <span class="legend-symbol-icon">💵</span>
+          <div><strong>Full Payment (Unconfirmed):</strong> Full amount recorded, awaiting receiver verification.</div>
+        </div>
+        <div class="legend-symbol-item">
+          <span class="legend-symbol-icon">💚💵</span>
+          <div><strong>Payment Confirmed:</strong> Full payment verified in cash/bank.</div>
+        </div>
+        <div class="legend-symbol-item">
+          <span class="legend-symbol-icon">✅</span>
+          <div><strong>All Completed:</strong> Delivered AND full payment confirmed.</div>
+        </div>
+
+        <div style="font-size:0.78rem; font-weight:700; color:var(--text-muted); text-transform:uppercase; margin:14px 0 8px;">
+          6-Stage Card Color Guide
+        </div>
+
+        <div class="legend-color-card stage-1">
+          <strong>1. Order Received (Cool Slate)</strong>
+          <div style="color:#334155;">Delivery pending, no round assigned yet, payment unpaid or partial.</div>
+        </div>
+        <div class="legend-color-card stage-2">
+          <strong>2. Delivery Planned (Sky Blue)</strong>
+          <div style="color:#1e3a8a;">Delivery round assigned (📝), awaiting delivery.</div>
+        </div>
+        <div class="legend-color-card stage-3">
+          <strong>3. Delivered / Payment Due (Warm Orange)</strong>
+          <div style="color:#7c2d12;">Order delivered (🚚), payment still unpaid or partial.</div>
+        </div>
+        <div class="legend-color-card stage-4">
+          <strong>4. Paid / Unconfirmed (Lavender Purple)</strong>
+          <div style="color:#581c87;">Full payment entered (💵), awaiting receiver confirmation.</div>
+        </div>
+        <div class="legend-color-card stage-5">
+          <strong>5. Confirmed & Undelivered (Bright Teal)</strong>
+          <div style="color:#115e59;">Advance full payment verified (💚💵), delivery still pending.</div>
+        </div>
+        <div class="legend-color-card stage-6">
+          <strong>6. Completed (Vibrant Mint Green)</strong>
+          <div style="color:#14532d;">Order delivered (🚚) AND full payment confirmed (💚💵 ✅).</div>
+        </div>
+      </div>
+
+      <!-- STICKY FOOTER -->
+      <div class="fs-modal-footer" id="footerTabFilter">
         <button type="button" class="btn btn-secondary" style="flex:1;" onclick="resetFilters()">Reset Default</button>
         <button type="button" class="btn btn-primary" style="flex:2;" id="applyModalBtn" onclick="closeFilterModal()">Show Orders</button>
+      </div>
+      <div class="fs-modal-footer" id="footerTabSymbols" style="display:none;">
+        <button type="button" class="btn btn-primary btn-block" onclick="closeFilterModal()">Close Guide</button>
       </div>
     </div>
   </div>
@@ -391,7 +514,18 @@
       6: 'Completed',
     };
 
-    function openFilterModal() {
+    function switchOverlayTab(tab) {
+      const isFilter = tab === 'filter';
+      document.getElementById('tabBtnFilter').classList.toggle('active', isFilter);
+      document.getElementById('tabBtnSymbols').classList.toggle('active', !isFilter);
+      document.getElementById('overlayTabFilter').style.display = isFilter ? 'block' : 'none';
+      document.getElementById('overlayTabSymbols').style.display = isFilter ? 'none' : 'block';
+      document.getElementById('footerTabFilter').style.display = isFilter ? 'flex' : 'none';
+      document.getElementById('footerTabSymbols').style.display = isFilter ? 'none' : 'flex';
+    }
+
+    function openFilterModal(initialTab = 'filter') {
+      switchOverlayTab(initialTab);
       document.getElementById('filterSortModal').classList.add('open');
     }
 
