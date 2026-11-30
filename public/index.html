@@ -6,45 +6,66 @@
   <title>Dashboard - Groundnut Oil OMS</title>
   <link rel="stylesheet" href="css/style.css" />
   <style>
-    /* 6-Stage Order Card Color Progression */
-    .stage-1 { background: #f8fafc; border-left: 5px solid #94a3b8; } /* Order Received */
-    .stage-2 { background: #eff6ff; border-left: 5px solid #3b82f6; } /* Delivery Planned */
-    .stage-3 { background: #fffbeb; border-left: 5px solid #f59e0b; } /* Delivered (Due) */
-    .stage-4 { background: #fefce8; border-left: 5px solid #eab308; } /* Payment Done (Unconfirmed) */
-    .stage-5 { background: #ecfeff; border-left: 5px solid #06b6d4; } /* Payment Confirmed & Del Pending */
-    .stage-6 { background: #dcfce7; border-left: 5px solid #16a34a; } /* All Completed */
+    /* High-Contrast 6-Stage Order Card Color Progression */
+    .stage-1 { background: #f1f5f9; border-left: 6px solid #475569; } /* Order Received - Cool Slate */
+    .stage-2 { background: #dbeafe; border-left: 6px solid #2563eb; } /* Delivery Planned - Sky Blue */
+    .stage-3 { background: #ffedd5; border-left: 6px solid #ea580c; } /* Delivered (Pay Due) - Warm Peach/Orange */
+    .stage-4 { background: #f3e8ff; border-left: 6px solid #9333ea; } /* Paid (Unconfirmed) - Lavender/Purple */
+    .stage-5 { background: #ccfbf1; border-left: 6px solid #0d9488; } /* Confirmed & Undelivered - Bright Teal */
+    .stage-6 { background: #bbf7d0; border-left: 6px solid #15803d; } /* All Completed - Vibrant Mint Green */
 
-    /* Horizontal Scrollable Stage Filter Chips */
-    .stage-chips {
-      display: flex;
-      gap: 6px;
-      overflow-x: auto;
-      padding-bottom: 6px;
-      margin-bottom: 10px;
-      scrollbar-width: none;
-    }
-    .stage-chips::-webkit-scrollbar { display: none; }
-    .chip-btn {
-      white-space: nowrap;
-      border: 1px solid #cbd5e1;
-      background: #fff;
-      color: var(--text);
-      padding: 6px 11px;
-      border-radius: 999px;
-      font-size: 0.78rem;
-      font-weight: 600;
-      cursor: pointer;
-    }
-    .chip-btn.active {
-      background: var(--primary-dark);
-      color: #fff;
-      border-color: var(--primary-dark);
-    }
     .symbol-strip {
       display: inline-flex;
       align-items: center;
       gap: 3px;
-      font-size: 0.9rem;
+      font-size: 0.92rem;
+    }
+
+    .stage-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-top: 6px;
+    }
+    .stage-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 4px 6px;
+      border-radius: 6px;
+      background: #f8fafc;
+    }
+    .chk-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px 10px;
+      margin-top: 6px;
+    }
+    .chk-label {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--text);
+      cursor: pointer;
+      margin: 0;
+    }
+    .chk-label input[type="checkbox"] {
+      width: 16px;
+      height: 16px;
+      margin: 0;
+      accent-color: var(--primary-dark);
+    }
+    .only-link {
+      font-size: 0.72rem;
+      font-weight: 700;
+      color: #b45309;
+      background: #fef3c7;
+      border: 1px solid #fde68a;
+      border-radius: 4px;
+      padding: 1px 6px;
+      cursor: pointer;
     }
   </style>
 </head>
@@ -58,10 +79,10 @@
   </header>
 
   <main class="container">
-    <!-- KPI SUMMARY CARDS -->
+    <!-- LOT-WISE KPI SUMMARY CARDS -->
     <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:12px;">
       <div class="card" style="margin:0; border-left:4px solid #d97706;">
-        <div class="text-muted" style="font-size:0.78rem;">Latest Lot Stock (<span id="kpiLotCode">-</span>)</div>
+        <div class="text-muted" style="font-size:0.78rem;">Lot Stock (<span id="kpiLotCode">-</span>)</div>
         <div id="kpiLotStock" style="font-size:1.25rem; font-weight:800; color:#b45309;">0 Units</div>
       </div>
       <div class="card" style="margin:0; border-left:4px solid #2563eb;">
@@ -78,62 +99,93 @@
       </div>
     </div>
 
-    <!-- QUICK STAGE FILTER CHIPS -->
-    <div class="stage-chips" id="stageChipsBar"></div>
-
-    <!-- COLLAPSIBLE FILTER & SORT BAR -->
+    <!-- COLLAPSIBLE FILTER & SORT PANEL -->
     <div class="card" style="padding:10px 12px;">
       <div class="flex-between" style="cursor:pointer;" onclick="toggleFilterBox()">
-        <strong style="font-size:0.88rem;">🔍 Filter & Sort ▾</strong>
-        <div style="display:flex; gap:6px; align-items:center;" onclick="event.stopPropagation();">
-          <select id="sortOrders" onchange="renderOrders()" style="padding:4px 8px; font-size:0.8rem; width:auto;">
-            <option value="latest">Sort: Latest First</option>
-            <option value="oldest">Sort: Oldest First</option>
-            <option value="action_first">Sort: Action Needed First</option>
-            <option value="completed_first">Sort: Completed First</option>
-            <option value="del_date">Sort: Delivery Date</option>
-            <option value="due_desc">Sort: Highest Due</option>
-          </select>
-          <button type="button" class="btn btn-secondary btn-sm" onclick="resetFilters();">Reset</button>
-        </div>
+        <strong style="font-size:0.9rem;">🔍 Filter & Sort <span id="activeFilterSummary" class="text-muted" style="font-weight:500; font-size:0.78rem;">(All 6 Stages • Order Date ↓)</span> ▾</strong>
+        <button type="button" class="btn btn-secondary btn-sm" onclick="event.stopPropagation(); resetFilters();">Reset</button>
       </div>
-      <div id="filterControls" style="display:none; margin-top:10px; padding-top:8px; border-top:1px dashed var(--border);">
-        <div class="form-row">
-          <div class="form-group" style="margin-bottom:8px;">
-            <label style="font-size:0.78rem;">Delivery Date</label>
-            <input type="date" id="filterDate" onchange="renderOrders()" />
+
+      <div id="filterControls" style="display:none; margin-top:10px; padding-top:10px; border-top:1px dashed var(--border);">
+        <!-- 6 LIFECYCLE STAGE CHECKBOXES (UNCHECK TO EXCLUDE) -->
+        <div style="margin-bottom:10px;">
+          <div class="flex-between">
+            <span style="font-size:0.78rem; font-weight:700; color:var(--text-muted); text-transform:uppercase;">Lifecycle Stages (Uncheck to Hide)</span>
+            <label class="chk-label" style="font-size:0.78rem; color:#b45309;">
+              <input type="checkbox" id="chkSelectAll" checked onchange="onSelectAllStages(this.checked)" /> Select All
+            </label>
           </div>
-          <div class="form-group" style="margin-bottom:8px;">
-            <label style="font-size:0.78rem;">Delivery Round</label>
-            <select id="filterRound" onchange="renderOrders()">
-              <option value="">All Rounds</option>
-              <option value="unassigned">Unassigned</option>
-            </select>
+
+          <div class="stage-list" id="stageCheckboxesList">
+            <div class="stage-row" style="border-left:4px solid #475569;">
+              <label class="chk-label"><input type="checkbox" class="stage-chk" value="1" checked onchange="onSingleStageToggle()" /> 1. Order Received (<span id="cntStage1">0</span>)</label>
+              <button type="button" class="only-link" onclick="selectOnlyStage(1)">Only</button>
+            </div>
+            <div class="stage-row" style="border-left:4px solid #2563eb;">
+              <label class="chk-label"><input type="checkbox" class="stage-chk" value="2" checked onchange="onSingleStageToggle()" /> 2. 📝 Delivery Planned (<span id="cntStage2">0</span>)</label>
+              <button type="button" class="only-link" onclick="selectOnlyStage(2)">Only</button>
+            </div>
+            <div class="stage-row" style="border-left:4px solid #ea580c;">
+              <label class="chk-label"><input type="checkbox" class="stage-chk" value="3" checked onchange="onSingleStageToggle()" /> 3. 🚚 Delivered / Pay Due (<span id="cntStage3">0</span>)</label>
+              <button type="button" class="only-link" onclick="selectOnlyStage(3)">Only</button>
+            </div>
+            <div class="stage-row" style="border-left:4px solid #9333ea;">
+              <label class="chk-label"><input type="checkbox" class="stage-chk" value="4" checked onchange="onSingleStageToggle()" /> 4. 💵 Paid / Unconfirmed (<span id="cntStage4">0</span>)</label>
+              <button type="button" class="only-link" onclick="selectOnlyStage(4)">Only</button>
+            </div>
+            <div class="stage-row" style="border-left:4px solid #0d9488;">
+              <label class="chk-label"><input type="checkbox" class="stage-chk" value="5" checked onchange="onSingleStageToggle()" /> 5. 💚💵 Confirmed & Undeliv (<span id="cntStage5">0</span>)</label>
+              <button type="button" class="only-link" onclick="selectOnlyStage(5)">Only</button>
+            </div>
+            <div class="stage-row" style="border-left:4px solid #15803d;">
+              <label class="chk-label"><input type="checkbox" class="stage-chk" value="6" checked onchange="onSingleStageToggle()" /> 6. ✅ Completed (<span id="cntStage6">0</span>)</label>
+              <button type="button" class="only-link" onclick="selectOnlyStage(6)">Only</button>
+            </div>
           </div>
         </div>
-        <div class="form-row">
+
+        <!-- SORT CHECKBOXES + ASC/DESC TOGGLE -->
+        <div style="margin-bottom:10px; padding-top:8px; border-top:1px dashed var(--border);">
+          <div class="flex-between">
+            <span style="font-size:0.78rem; font-weight:700; color:var(--text-muted); text-transform:uppercase;">Sort By</span>
+            <button type="button" class="btn btn-primary btn-sm" id="sortDirBtn" onclick="toggleSortDir()">↓ Desc</button>
+          </div>
+          <div class="chk-grid">
+            <label class="chk-label"><input type="checkbox" class="sort-chk" value="orderDate" checked onchange="onSortCheckboxChange(this)" /> Order Date</label>
+            <label class="chk-label"><input type="checkbox" class="sort-chk" value="name" onchange="onSortCheckboxChange(this)" /> Alphabetical Name</label>
+            <label class="chk-label"><input type="checkbox" class="sort-chk" value="deliveryDate" onchange="onSortCheckboxChange(this)" /> Delivery Date</label>
+            <label class="chk-label"><input type="checkbox" class="sort-chk" value="paymentDate" onchange="onSortCheckboxChange(this)" /> Payment Date</label>
+          </div>
+        </div>
+
+        <!-- SECONDARY DROPDOWN FILTERS -->
+        <div style="padding-top:8px; border-top:1px dashed var(--border);">
+          <div class="form-row">
+            <div class="form-group" style="margin-bottom:8px;">
+              <label style="font-size:0.78rem;">Delivery Date</label>
+              <input type="date" id="filterDate" onchange="renderOrders()" />
+            </div>
+            <div class="form-group" style="margin-bottom:8px;">
+              <label style="font-size:0.78rem;">Delivery Round</label>
+              <select id="filterRound" onchange="renderOrders()">
+                <option value="">All Rounds</option>
+                <option value="unassigned">Unassigned</option>
+              </select>
+            </div>
+          </div>
           <div class="form-group" style="margin-bottom:0;">
             <label style="font-size:0.78rem;">Locality</label>
             <select id="filterLocality" onchange="renderOrders()">
               <option value="">All Localities</option>
             </select>
           </div>
-          <div class="form-group" style="margin-bottom:0;">
-            <label style="font-size:0.78rem;">Payment Status</label>
-            <select id="filterPayment" onchange="renderOrders()">
-              <option value="">All Statuses</option>
-              <option value="Unpaid">Unpaid</option>
-              <option value="Partial">Partial</option>
-              <option value="Paid">Paid</option>
-            </select>
-          </div>
         </div>
       </div>
     </div>
 
-    <!-- LEGEND BAR -->
+    <!-- SYMBOL LEGEND BAR -->
     <div class="text-muted" style="font-size:0.73rem; margin-bottom:8px; padding:0 4px;">
-      📝 Planned • 🚚 Delivered • 🟠💰 Partial • 🟡💰 Paid (Unconfirmed) • 🟢💰 Confirmed • ✅ Done
+      📝 Planned • 🚚 Delivered • 🪙 Partial • 💵 Full (Unconfirmed) • 💚💵 Confirmed • ✅ Done
     </div>
 
     <!-- ORDERS LIST -->
@@ -165,6 +217,32 @@
           <input type="number" id="modalPayAmount" min="1" required />
         </div>
         <button type="submit" class="btn btn-success btn-block mt-2">Save Payment</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- EDIT INDIVIDUAL PAYMENT MODAL -->
+  <div class="modal-backdrop" id="editPaymentModal">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h3>Edit Payment Entry</h3>
+        <button class="close-btn" onclick="closeEditPaymentModal()">×</button>
+      </div>
+      <form id="editPaymentForm">
+        <input type="hidden" id="editPayId" />
+        <div class="form-group">
+          <label>Payment Date *</label>
+          <input type="date" id="editPayDate" required />
+        </div>
+        <div class="form-group">
+          <label>Payment Mode *</label>
+          <select id="editPayMode" required></select>
+        </div>
+        <div class="form-group">
+          <label>Amount Received (₹) *</label>
+          <input type="number" id="editPayAmount" min="1" required />
+        </div>
+        <button type="submit" class="btn btn-primary btn-block mt-2">Update Payment</button>
       </form>
     </div>
   </div>
@@ -230,7 +308,10 @@
     let allLots = [];
     let allRounds = [];
     let allPaymentMethods = [];
-    let activeStageFilter = 'all';
+    let activeLotId = 'all';
+
+    let sortField = 'orderDate';
+    let sortDir = 'desc';
 
     const STAGE_LABELS = {
       1: 'Order Received',
@@ -243,7 +324,7 @@
 
     function getStatusSymbols(o) {
       if (o.stageCode === 6) {
-        return '🚚 🟢💰 ✅';
+        return '🚚 💚💵 ✅';
       }
       const icons = [];
       if (o.deliveryStatus === 'Delivered') {
@@ -253,45 +334,85 @@
       }
 
       if (o.paymentStatus === 'Paid') {
-        icons.push(o.allPaymentsConfirmed ? '🟢💰' : '🟡💰');
+        icons.push(o.allPaymentsConfirmed ? '💚💵' : '💵');
       } else if (o.paymentStatus === 'Partial') {
-        icons.push('🟠💰');
+        icons.push('🪙');
       }
       return icons.join(' ');
     }
 
-    function renderStageChips() {
-      const counts = {
-        all: allOrders.length,
-        plan_pending: allOrders.filter(o => o.deliveryStatus === 'Pending' && !o.deliveryRound).length,
-        del_pending: allOrders.filter(o => o.deliveryStatus === 'Pending').length,
-        pay_pending: allOrders.filter(o => o.balanceDue > 0).length,
-        unconfirmed: allOrders.filter(o => o.paymentStatus === 'Paid' && !o.allPaymentsConfirmed).length,
-        confirmed_undeliv: allOrders.filter(o => o.stageCode === 5).length,
-        completed: allOrders.filter(o => o.stageCode === 6).length,
-      };
-
-      const chips = [
-        { key: 'all', label: `All (${counts.all})` },
-        { key: 'plan_pending', label: `⏳ Plan Pending (${counts.plan_pending})` },
-        { key: 'del_pending', label: `🚚 Deliv Pending (${counts.del_pending})` },
-        { key: 'pay_pending', label: `🟠 Pay Pending (${counts.pay_pending})` },
-        { key: 'unconfirmed', label: `🟡 Unconfirmed (${counts.unconfirmed})` },
-        { key: 'confirmed_undeliv', label: `🟢 Conf & Undeliv (${counts.confirmed_undeliv})` },
-        { key: 'completed', label: `✅ Completed (${counts.completed})` },
-      ];
-
-      document.getElementById('stageChipsBar').innerHTML = chips.map(c => `
-        <button type="button" class="chip-btn ${activeStageFilter === c.key ? 'active' : ''}" onclick="setStageFilter('${c.key}')">
-          ${c.label}
-        </button>
-      `).join('');
+    function onSelectAllStages(checked) {
+      document.querySelectorAll('.stage-chk').forEach(cb => {
+        cb.checked = checked;
+      });
+      renderOrders();
     }
 
-    function setStageFilter(key) {
-      activeStageFilter = key;
-      renderStageChips();
+    function onSingleStageToggle() {
+      const boxes = Array.from(document.querySelectorAll('.stage-chk'));
+      document.getElementById('chkSelectAll').checked = boxes.every(cb => cb.checked);
       renderOrders();
+    }
+
+    function selectOnlyStage(stageNum) {
+      document.querySelectorAll('.stage-chk').forEach(cb => {
+        cb.checked = Number(cb.value) === Number(stageNum);
+      });
+      document.getElementById('chkSelectAll').checked = false;
+      renderOrders();
+    }
+
+    function onSortCheckboxChange(clickedEl) {
+      document.querySelectorAll('.sort-chk').forEach(cb => {
+        cb.checked = cb === clickedEl;
+      });
+      sortField = clickedEl.value;
+      sortDir = sortField === 'name' ? 'asc' : 'desc';
+      updateSortDirButton();
+      renderOrders();
+    }
+
+    function toggleSortDir() {
+      sortDir = sortDir === 'desc' ? 'asc' : 'desc';
+      updateSortDirButton();
+      renderOrders();
+    }
+
+    function updateSortDirButton() {
+      document.getElementById('sortDirBtn').textContent = sortDir === 'asc' ? '↑ Asc' : '↓ Desc';
+    }
+
+    function updateKPIsAndCountsForActiveLot() {
+      const lotOrders =
+        activeLotId === 'all'
+          ? allOrders
+          : allOrders.filter(o => Number(o.purchaseLotId) === Number(activeLotId));
+
+      if (activeLotId === 'all') {
+        const totalStock = allLots.reduce((s, l) => s + l.remainingStock, 0);
+        document.getElementById('kpiLotCode').textContent = 'All Lots';
+        document.getElementById('kpiLotStock').textContent = `${totalStock} Units`;
+      } else {
+        const lot = allLots.find(l => Number(l.id) === Number(activeLotId));
+        document.getElementById('kpiLotCode').textContent = lot ? lot.lotCode : '-';
+        document.getElementById('kpiLotStock').textContent = lot ? `${lot.remainingStock} Units` : '0 Units';
+      }
+
+      const pendingList = lotOrders.filter(o => o.deliveryStatus === 'Pending');
+      const pendingQty = pendingList.reduce((s, o) => s + o.qty, 0);
+      const pendingCollection = lotOrders.reduce((s, o) => s + o.balanceDue, 0);
+      const totalQty = lotOrders.reduce((s, o) => s + o.qty, 0);
+
+      document.getElementById('kpiPendingDeliveries').textContent = `${pendingList.length} (${pendingQty} Units)`;
+      document.getElementById('kpiPendingCollection').textContent = formatINR(pendingCollection);
+      document.getElementById('kpiTotalOrders').textContent = `${lotOrders.length} (${totalQty} Units)`;
+
+      // Update per-stage live counts for the active lot
+      for (let s = 1; s <= 6; s++) {
+        const cnt = lotOrders.filter(o => o.stageCode === s).length;
+        const el = document.getElementById(`cntStage${s}`);
+        if (el) el.textContent = cnt;
+      }
     }
 
     function openEditOrderModal(orderId) {
@@ -362,8 +483,7 @@
 
     async function loadDashboard() {
       try {
-        const [summary, orders, localities, lots, rounds, payMethods] = await Promise.all([
-          apiRequest('api/dashboard-summary'),
+        const [orders, localities, lots, rounds, payMethods] = await Promise.all([
           apiRequest('api/orders'),
           apiRequest('api/localities'),
           apiRequest('api/lots'),
@@ -376,20 +496,21 @@
         allOrders = orders;
         allLocalities = localities;
 
+        activeLotId = renderActiveLotBar(allLots, (newLotId) => {
+          activeLotId = newLotId;
+          updateKPIsAndCountsForActiveLot();
+          renderOrders();
+        });
+
         const fRoundSel = document.getElementById('filterRound');
         const currRound = fRoundSel.value;
         fRoundSel.innerHTML = '<option value="">All Rounds</option><option value="unassigned">Unassigned</option>' +
           allRounds.map(r => `<option value="${r.label}">${r.label}</option>`).join('');
         fRoundSel.value = currRound;
 
-        const modalPayMode = document.getElementById('modalPayMode');
-        modalPayMode.innerHTML = allPaymentMethods.map(m => `<option value="${m.name}">${m.name}</option>`).join('');
-
-        document.getElementById('kpiLotCode').textContent = summary.latestLotCode;
-        document.getElementById('kpiLotStock').textContent = `${summary.latestLotStock} Units`;
-        document.getElementById('kpiPendingDeliveries').textContent = `${summary.pendingDeliveries} (${summary.pendingDeliveryQty || 0} Units)`;
-        document.getElementById('kpiPendingCollection').textContent = formatINR(summary.pendingCollection);
-        document.getElementById('kpiTotalOrders').textContent = `${summary.totalOrders} (${summary.totalOrderQty || 0} Units)`;
+        const modesOptions = allPaymentMethods.map(m => `<option value="${m.name}">${m.name}</option>`).join('');
+        document.getElementById('modalPayMode').innerHTML = modesOptions;
+        document.getElementById('editPayMode').innerHTML = modesOptions;
 
         const locSelect = document.getElementById('filterLocality');
         const currentLoc = locSelect.value;
@@ -397,7 +518,7 @@
           allLocalities.map(l => `<option value="${l.id}">${l.name}</option>`).join('');
         locSelect.value = currentLoc;
 
-        renderStageChips();
+        updateKPIsAndCountsForActiveLot();
         renderOrders();
       } catch (err) {
         alert(err.message);
@@ -405,13 +526,18 @@
     }
 
     function resetFilters() {
-      activeStageFilter = 'all';
+      document.getElementById('chkSelectAll').checked = true;
+      document.querySelectorAll('.stage-chk').forEach(cb => (cb.checked = true));
       document.getElementById('filterDate').value = '';
       document.getElementById('filterRound').value = '';
       document.getElementById('filterLocality').value = '';
-      document.getElementById('filterPayment').value = '';
-      document.getElementById('sortOrders').value = 'latest';
-      renderStageChips();
+
+      sortField = 'orderDate';
+      sortDir = 'desc';
+      document.querySelectorAll('.sort-chk').forEach(cb => {
+        cb.checked = cb.value === 'orderDate';
+      });
+      updateSortDirButton();
       renderOrders();
     }
 
@@ -419,17 +545,34 @@
       const fDate = document.getElementById('filterDate').value;
       const fRound = document.getElementById('filterRound').value;
       const fLoc = document.getElementById('filterLocality').value;
-      const fPay = document.getElementById('filterPayment').value;
-      const sortBy = document.getElementById('sortOrders').value;
+
+      const checkedStages = Array.from(document.querySelectorAll('.stage-chk'))
+        .filter(cb => cb.checked)
+        .map(cb => Number(cb.value));
+
+      const sortNames = {
+        orderDate: 'Order Date',
+        name: 'Name',
+        deliveryDate: 'Delivery Date',
+        paymentDate: 'Payment Date',
+      };
+      const stageText =
+        checkedStages.length === 6
+          ? 'All 6 Stages'
+          : checkedStages.length === 0
+          ? '0 Stages'
+          : `Stages: ${checkedStages.join(',')}`;
+
+      document.getElementById('activeFilterSummary').textContent =
+        `(${stageText} • ${sortNames[sortField]} ${sortDir === 'asc' ? '↑' : '↓'})`;
 
       let filtered = allOrders.filter(o => {
-        if (activeStageFilter === 'plan_pending' && !(o.deliveryStatus === 'Pending' && !o.deliveryRound)) return false;
-        if (activeStageFilter === 'del_pending' && o.deliveryStatus !== 'Pending') return false;
-        if (activeStageFilter === 'pay_pending' && o.balanceDue <= 0) return false;
-        if (activeStageFilter === 'unconfirmed' && !(o.paymentStatus === 'Paid' && !o.allPaymentsConfirmed)) return false;
-        if (activeStageFilter === 'confirmed_undeliv' && o.stageCode !== 5) return false;
-        if (activeStageFilter === 'completed' && o.stageCode !== 6) return false;
-
+        if (activeLotId !== 'all' && Number(o.purchaseLotId) !== Number(activeLotId)) {
+          return false;
+        }
+        if (!checkedStages.includes(o.stageCode)) {
+          return false;
+        }
         if (fDate) {
           const dStr = o.deliveryDate ? formatDateInput(o.deliveryDate) : '';
           if (dStr !== fDate) return false;
@@ -439,34 +582,33 @@
           if (fRound !== 'unassigned' && String(o.deliveryRound) !== fRound) return false;
         }
         if (fLoc && String(o.customer.localityId) !== fLoc) return false;
-        if (fPay && o.paymentStatus !== fPay) return false;
         return true;
       });
 
+      const mult = sortDir === 'asc' ? 1 : -1;
       filtered.sort((a, b) => {
-        if (sortBy === 'oldest') {
-          return new Date(a.orderDate) - new Date(b.orderDate) || a.id - b.id;
+        if (sortField === 'name') {
+          return mult * a.customer.name.localeCompare(b.customer.name);
         }
-        if (sortBy === 'action_first') {
-          return a.stageCode - b.stageCode || b.id - a.id;
+        if (sortField === 'deliveryDate') {
+          if (!a.deliveryDate && !b.deliveryDate) return b.id - a.id;
+          if (!a.deliveryDate) return 1;
+          if (!b.deliveryDate) return -1;
+          return mult * (new Date(a.deliveryDate) - new Date(b.deliveryDate));
         }
-        if (sortBy === 'completed_first') {
-          return b.stageCode - a.stageCode || b.id - a.id;
+        if (sortField === 'paymentDate') {
+          if (!a.latestPaymentDate && !b.latestPaymentDate) return b.id - a.id;
+          if (!a.latestPaymentDate) return 1;
+          if (!b.latestPaymentDate) return -1;
+          return mult * (new Date(a.latestPaymentDate) - new Date(b.latestPaymentDate));
         }
-        if (sortBy === 'del_date') {
-          const da = a.deliveryDate ? new Date(a.deliveryDate).getTime() : Number.MAX_SAFE_INTEGER;
-          const db = b.deliveryDate ? new Date(b.deliveryDate).getTime() : Number.MAX_SAFE_INTEGER;
-          return da - db || b.id - a.id;
-        }
-        if (sortBy === 'due_desc') {
-          return b.balanceDue - a.balanceDue || b.id - a.id;
-        }
-        return new Date(b.orderDate) - new Date(a.orderDate) || b.id - a.id;
+        const diff = new Date(a.orderDate) - new Date(b.orderDate);
+        return diff !== 0 ? mult * diff : mult * (a.id - b.id);
       });
 
       const container = document.getElementById('ordersList');
       if (filtered.length === 0) {
-        container.innerHTML = '<div class="card text-muted">No orders match the selected filters.</div>';
+        container.innerHTML = '<div class="card text-muted">No orders match the selected lot and lifecycle stages.</div>';
         return;
       }
 
@@ -479,17 +621,21 @@
         const symbols = getStatusSymbols(o);
 
         const paymentsHistory = o.payments.length > 0
-          ? `<div style="margin-top:8px; padding-top:6px; border-top:1px dashed #cbd5e1; font-size:0.8rem; color:#334155;">
+          ? `<div style="margin-top:8px; padding-top:6px; border-top:1px dashed #94a3b8; font-size:0.8rem; color:#1e293b;">
               <strong>Payments:</strong>
               ${o.payments.map(p => `
-                <div class="flex-between" style="margin-top:4px;">
+                <div class="flex-between" style="margin-top:5px; gap:4px;">
                   <span>
-                    ${p.isConfirmed ? '🟢' : '🟡'} ${formatINR(p.amount)} (${p.mode} on ${formatDateDDMMYYYY(p.paymentDate)})
+                    ${p.isConfirmed ? '💚' : '💵'} <strong>${formatINR(p.amount)}</strong> (${p.mode} • ${formatDateDDMMYYYY(p.paymentDate)})
                   </span>
-                  ${p.isConfirmed
-                    ? `<button type="button" class="btn btn-secondary btn-sm" style="padding:2px 6px; font-size:0.72rem;" onclick="toggleConfirmPayment(${p.id}, false)">Confirmed ✓</button>`
-                    : `<button type="button" class="btn btn-success btn-sm" style="padding:2px 8px; font-size:0.72rem;" onclick="toggleConfirmPayment(${p.id}, true)">✓ Confirm</button>`
-                  }
+                  <div style="display:flex; gap:4px; flex-shrink:0;">
+                    ${p.isConfirmed
+                      ? `<button type="button" class="btn btn-secondary btn-sm" style="padding:2px 6px; font-size:0.7rem;" onclick="toggleConfirmPayment(${p.id}, false)">Confirmed ✓</button>`
+                      : `<button type="button" class="btn btn-success btn-sm" style="padding:2px 6px; font-size:0.7rem;" onclick="toggleConfirmPayment(${p.id}, true)">✓ Confirm</button>`
+                    }
+                    <button type="button" class="btn btn-secondary btn-sm" style="padding:2px 6px; font-size:0.7rem;" title="Edit Payment" onclick="openEditPaymentModal(${o.id}, ${p.id})">✎</button>
+                    <button type="button" class="btn btn-danger btn-sm" style="padding:2px 6px; font-size:0.7rem;" title="Delete Payment" onclick="deletePayment(${p.id})">✕</button>
+                  </div>
                 </div>
               `).join('')}
             </div>`
@@ -497,7 +643,6 @@
 
         return `
           <div class="card stage-${o.stageCode}" style="padding:10px 12px; margin-bottom:8px;">
-            <!-- COMPACT SINGLE-LINE SUMMARY HEADER (TAP TO EXPAND) -->
             <div class="flex-between" style="cursor:pointer; user-select:none;" onclick="toggleOrderCard(${o.id})">
               <div style="font-weight:700; font-size:0.94rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
                 ${o.customer.name}
@@ -510,15 +655,14 @@
               </div>
             </div>
 
-            <!-- EXPANDABLE ORDER DETAILS -->
-            <div id="orderDetails_${o.id}" style="display:none; margin-top:10px; padding-top:10px; border-top:1px dashed var(--border);">
-              <div class="flex-between" style="margin-bottom:6px;">
+            <div id="orderDetails_${o.id}" style="display:none; margin-top:10px; padding-top:10px; border-top:1px dashed #94a3b8;">
+              <div class="flex-between" style="margin-bottom:6px; flex-wrap:wrap; gap:4px;">
                 <div>
                   <span class="text-muted" style="font-size:0.82rem;">Order #${o.id} • </span>
                   <a href="tel:${o.customer.mobileNo}" style="color:#2563eb; font-weight:600; font-size:0.88rem; text-decoration:none;">📞 ${o.customer.mobileNo}</a>
                 </div>
                 <div>
-                  <span class="badge" style="background:#e2e8f0; color:#334155;">${STAGE_LABELS[o.stageCode]}</span>
+                  <span class="badge" style="background:#e2e8f0; color:#1e293b;">${STAGE_LABELS[o.stageCode]}</span>
                   <span class="badge ${delBadgeClass}">${o.deliveryStatus}</span>
                   <span class="badge ${payBadgeClass}">${o.paymentStatus}</span>
                 </div>
@@ -526,7 +670,7 @@
 
               ${renderDynamicAddress(o.customer)}
 
-              <div style="background:rgba(255,255,255,0.75); padding:8px 10px; border-radius:8px; margin-top:8px; font-size:0.85rem;">
+              <div style="background:rgba(255,255,255,0.82); padding:8px 10px; border-radius:8px; margin-top:8px; font-size:0.85rem;">
                 <div class="flex-between">
                   <span>Lot: <strong>${o.purchaseLot.lotCode}</strong></span>
                   <span>Qty: <strong>${o.qty} × ${formatINR(o.unitPrice)} = ${formatINR(o.totalAmount)}</strong></span>
@@ -588,6 +732,50 @@
     async function toggleConfirmPayment(paymentId, isConfirmed) {
       try {
         await apiRequest(`api/payments/${paymentId}/confirm`, 'PATCH', { isConfirmed });
+        loadDashboard();
+      } catch (err) {
+        alert(err.message);
+      }
+    }
+
+    function openEditPaymentModal(orderId, paymentId) {
+      const order = allOrders.find(o => o.id === orderId);
+      if (!order) return;
+      const pay = order.payments.find(p => p.id === paymentId);
+      if (!pay) return;
+
+      document.getElementById('editPayId').value = pay.id;
+      document.getElementById('editPayDate').value = formatDateInput(pay.paymentDate);
+      document.getElementById('editPayMode').value = pay.mode;
+      document.getElementById('editPayAmount').value = pay.amount;
+      document.getElementById('editPaymentModal').classList.add('open');
+    }
+
+    function closeEditPaymentModal() {
+      document.getElementById('editPaymentModal').classList.remove('open');
+    }
+
+    document.getElementById('editPaymentForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const payId = document.getElementById('editPayId').value;
+      const payload = {
+        paymentDate: document.getElementById('editPayDate').value,
+        mode: document.getElementById('editPayMode').value,
+        amount: document.getElementById('editPayAmount').value,
+      };
+      try {
+        await apiRequest(`api/payments/${payId}`, 'PUT', payload);
+        closeEditPaymentModal();
+        loadDashboard();
+      } catch (err) {
+        alert(err.message);
+      }
+    });
+
+    async function deletePayment(paymentId) {
+      if (!confirm('Delete this payment entry?')) return;
+      try {
+        await apiRequest(`api/payments/${paymentId}`, 'DELETE');
         loadDashboard();
       } catch (err) {
         alert(err.message);

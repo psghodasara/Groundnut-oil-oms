@@ -21,11 +21,7 @@
       height: 26px;
       flex-shrink: 0;
     }
-    .switch input {
-      opacity: 0;
-      width: 0;
-      height: 0;
-    }
+    .switch input { opacity: 0; width: 0; height: 0; }
     .slider {
       position: absolute;
       cursor: pointer;
@@ -45,12 +41,8 @@
       transition: .25s;
       border-radius: 50%;
     }
-    input:checked + .slider {
-      background-color: var(--primary);
-    }
-    input:checked + .slider:before {
-      transform: translateX(20px);
-    }
+    input:checked + .slider { background-color: var(--primary); }
+    input:checked + .slider:before { transform: translateX(20px); }
   </style>
 </head>
 <body>
@@ -150,6 +142,8 @@
     renderBottomNav('planner');
     let allOrders = [];
     let allRounds = [];
+    let allLots = [];
+    let activeLotId = 'all';
     let currentTab = 'locality';
     let pendingAssignTarget = null;
 
@@ -170,11 +164,7 @@
     function onDateFilterChange() {
       const val = document.getElementById('planDate').value;
       const btn = document.getElementById('allPendingBtn');
-      if (val) {
-        btn.textContent = 'Show All Dates';
-      } else {
-        btn.textContent = 'Showing: All Dates';
-      }
+      btn.textContent = val ? 'Show All Dates' : 'Showing: All Dates';
       renderPlanner();
     }
 
@@ -185,12 +175,20 @@
 
     async function loadPlannerData() {
       try {
-        const [orders, rounds] = await Promise.all([
+        const [orders, rounds, lots] = await Promise.all([
           apiRequest('api/orders'),
           apiRequest('api/rounds'),
+          apiRequest('api/lots'),
         ]);
         allOrders = orders;
         allRounds = rounds;
+        allLots = lots;
+
+        activeLotId = renderActiveLotBar(allLots, (newLotId) => {
+          activeLotId = newLotId;
+          renderPlanner();
+        });
+
         renderPlanner();
       } catch (err) {
         alert(err.message);
@@ -210,9 +208,10 @@
       return html;
     }
 
-    function getDateFilteredOrders(onlyPending = true) {
+    function getFilteredPlannerOrders(onlyPending = true) {
       const dateFilter = document.getElementById('planDate').value;
       return allOrders.filter(o => {
+        if (activeLotId !== 'all' && Number(o.purchaseLotId) !== Number(activeLotId)) return false;
         if (onlyPending && o.deliveryStatus !== 'Pending') return false;
         if (dateFilter) {
           const dStr = o.deliveryDate ? formatDateInput(o.deliveryDate) : '';
@@ -230,12 +229,9 @@
       }
     }
 
-    // ==========================================
-    // 1. LOCALITY-WISE PLANNING VIEW
-    // ==========================================
     function renderLocalityPlanning() {
       const showAssigned = document.getElementById('showAssignedToggle').checked;
-      let orders = getDateFilteredOrders(true);
+      let orders = getFilteredPlannerOrders(true);
 
       if (!showAssigned) {
         orders = orders.filter(o => !o.deliveryRound);
@@ -243,7 +239,7 @@
 
       const container = document.getElementById('localityGroupsContainer');
       if (orders.length === 0) {
-        container.innerHTML = `<div class="card text-muted">No ${showAssigned ? '' : 'unassigned '}pending orders for this filter.</div>`;
+        container.innerHTML = `<div class="card text-muted">No ${showAssigned ? '' : 'unassigned '}pending orders for this lot and date filter.</div>`;
         return;
       }
 
@@ -339,9 +335,6 @@
       }
     }
 
-    // ==========================================
-    // 2. QUICK ADD & MANAGE ROUNDS MODALS
-    // ==========================================
     function openQuickRoundModal(orderIdsToAssign = null) {
       pendingAssignTarget = orderIdsToAssign;
       document.getElementById('newRoundNameInput').value = '';
@@ -429,15 +422,12 @@
       }
     }
 
-    // ==========================================
-    // 3. ROUND-WISE TRIP & LOAD SUMMARY VIEW (SHOWS PENDING + DELIVERED)
-    // ==========================================
     function renderRoundSummary() {
-      const orders = getDateFilteredOrders(false).filter(o => o.deliveryRound);
+      const orders = getFilteredPlannerOrders(false).filter(o => o.deliveryRound);
       const container = document.getElementById('roundGroupsContainer');
 
       if (orders.length === 0) {
-        container.innerHTML = '<div class="card text-muted">No orders assigned to a delivery round yet. Use the Locality Planning tab to assign rounds.</div>';
+        container.innerHTML = '<div class="card text-muted">No orders assigned to a delivery round for this lot.</div>';
         return;
       }
 

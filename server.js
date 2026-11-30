@@ -12,14 +12,12 @@ app.use(cors());
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
 
-// Helper to parse YYYY-MM-DD safely to UTC midnight Date
 function parseDateOnly(dateStr) {
   if (!dateStr) return null;
   const clean = String(dateStr).split('T')[0];
   return new Date(`${clean}T00:00:00.000Z`);
 }
 
-// Format Date to dd-mm-yyyy
 function formatRoundDate(dateObj) {
   if (!dateObj) return '';
   const d = new Date(dateObj);
@@ -35,20 +33,31 @@ function formatRoundLabel(name, roundDate) {
   return dStr ? `${name} (${dStr})` : name;
 }
 
-// Seed default payment methods if empty
-async function seedDefaultPaymentMethods() {
+async function seedDefaults() {
   try {
-    const count = await prisma.paymentMethod.count();
-    if (count === 0) {
+    const pmCount = await prisma.paymentMethod.count();
+    if (pmCount === 0) {
       await prisma.paymentMethod.createMany({
         data: [{ name: 'Cash' }, { name: 'GPay' }, { name: 'Bank Transfer' }],
       });
     }
+    const defaultLot = await prisma.purchaseLot.findFirst({ where: { isDefault: true } });
+    if (!defaultLot) {
+      const latest = await prisma.purchaseLot.findFirst({
+        orderBy: [{ purchaseDate: 'desc' }, { id: 'desc' }],
+      });
+      if (latest) {
+        await prisma.purchaseLot.update({
+          where: { id: latest.id },
+          data: { isDefault: true },
+        });
+      }
+    }
   } catch (e) {
-    console.error('Seed payment methods check:', e.message);
+    console.error('Seed defaults check:', e.message);
   }
 }
-seedDefaultPaymentMethods();
+seedDefaults();
 
 // ==========================================
 // 1. LOCALITY MASTER ROUTES
@@ -329,7 +338,7 @@ app.get('/api/lots', async (req, res) => {
         expenses: true,
         orders: true,
       },
-      orderBy: [{ purchaseDate: 'desc' }, { id: 'desc' }],
+      orderBy: [{ isDefault: 'desc' }, { purchaseDate: 'desc' }, { id: 'desc' }],
     });
 
     const enriched = lots.map((lot) => {
@@ -361,7 +370,13 @@ app.get('/api/lots', async (req, res) => {
 
 app.post('/api/lots', async (req, res) => {
   try {
-    const { lotCode, purchaseDate, totalQty, buyPrice, sellPrice } = req.body;
+    const { lotCode, purchaseDate, totalQty, buyPrice, sellPrice, setAsDefault } = req.body;
+    const makeDefault = setAsDefault !== false; // Default true when adding a new lot
+
+    if (makeDefault) {
+      await prisma.purchaseLot.updateMany({ data: { isDefault: false } });
+    }
+
     const lot = await prisma.purchaseLot.create({
       data: {
         lotCode: lotCode.trim(),
@@ -369,6 +384,7 @@ app.post('/api/lots', async (req, res) => {
         totalQty: Number(totalQty),
         buyPrice: Number(buyPrice),
         sellPrice: Number(sellPrice),
+        isDefault: makeDefault,
       },
     });
     res.json(lot);
@@ -391,6 +407,19 @@ app.put('/api/lots/:id', async (req, res) => {
       },
     });
     res.json(lot);
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+app.patch('/api/lots/:id/set-default', async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    await prisma.$transaction([
+      prisma.purchaseLot.updateMany({ data: { isDefault: false } }),
+      prisma.purchaseLot.update({ where: { id }, data: { isDefault: true } }),
+    ]);
+    res.json({ success: true });
   } catch (err) {
     res.status(400).json({ error: err.message });
   }
@@ -439,6 +468,12 @@ function enrichOrder(o) {
   const allPaymentsConfirmed =
     paymentStatus === 'Paid' && o.payments.length > 0 && o.payments.every((p) => p.isConfirmed);
 
+  // Latest payment date timestamp (for sorting by payment date)
+  const latestPaymentDate =
+    o.payments.length > 0
+      ? o.payments.reduce((max, p) => (new Date(p.paymentDate) > new Date(max) ? p.paymentDate : max), o.payments[0].paymentDate)
+      : null;
+
   let stageCode = 1;
   if (o.deliveryStatus === 'Delivered' && allPaymentsConfirmed) {
     stageCode = 6;
@@ -462,6 +497,7 @@ function enrichOrder(o) {
     balanceDue,
     paymentStatus,
     allPaymentsConfirmed,
+    latestPaymentDate,
     stageCode,
   };
 }
@@ -586,7 +622,6 @@ app.delete('/api/orders/:id', async (req, res) => {
   }
 });
 
-// Mark order as Delivered
 app.patch('/api/orders/:id/deliver', async (req, res) => {
   try {
     const { deliveryStatus, deliveryDate } = req.body;
@@ -603,7 +638,6 @@ app.patch('/api/orders/:id/deliver', async (req, res) => {
   }
 });
 
-// Assign Delivery Round (single or bulk) & sync deliveryDate from round if available
 app.patch('/api/orders/assign-round', async (req, res) => {
   try {
     const { orderIds, deliveryRound, deliveryDate } = req.body;
@@ -656,6 +690,52 @@ app.post('/api/orders/:id/payments', async (req, res) => {
   }
 });
 
+// Edit individual payment entry
+app.put('/api/payments/:id', async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const existing = await prisma.orderPayment.findUnique({ where: { id } });
+    if (!existing) return res.status(404).json({ error: 'Payment not found' });
+
+    const newMode = req.body.mode ? String(req.body.mode).trim() : existing.mode;
+    const newAmount = req.body.amount !== undefined ? Number(req.body.amount) : existing.amount;
+    const newDate = req.body.paymentDate ? parseDateOnly(req.body.paymentDate) : existing.paymentDate;
+
+    if (!newAmount || newAmount <= 0) {
+      return res.status(400).json({ error: 'Payment amount must be greater than 0' });
+    }
+
+    // Reset confirmation if mode or amount changed
+    const modeOrAmountChanged = newMode !== existing.mode || newAmount !== existing.amount;
+    const isConfirmed = modeOrAmountChanged ? false : existing.isConfirmed;
+
+    const updated = await prisma.orderPayment.update({
+      where: { id },
+      data: {
+        paymentDate: newDate,
+        mode: newMode,
+        amount: newAmount,
+        isConfirmed,
+        confirmedAt: isConfirmed ? existing.confirmedAt : null,
+      },
+    });
+    res.json(updated);
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+// Delete individual payment entry
+app.delete('/api/payments/:id', async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    await prisma.orderPayment.delete({ where: { id } });
+    res.json({ success: true });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
 // Confirm / Unconfirm receipt of payment on receiver side
 app.patch('/api/payments/:id/confirm', async (req, res) => {
   try {
@@ -689,53 +769,6 @@ app.get('/api/payments', async (req, res) => {
       orderBy: [{ paymentDate: 'desc' }, { id: 'desc' }],
     });
     res.json(payments);
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-});
-
-// ==========================================
-// 7. DASHBOARD KPI SUMMARY ROUTE
-// ==========================================
-app.get('/api/dashboard-summary', async (req, res) => {
-  try {
-    const latestLot = await prisma.purchaseLot.findFirst({
-      orderBy: [{ purchaseDate: 'desc' }, { id: 'desc' }],
-      include: { orders: true },
-    });
-
-    let latestLotCode = 'None';
-    let latestLotStock = 0;
-    if (latestLot) {
-      latestLotCode = latestLot.lotCode;
-      const sold = latestLot.orders.reduce((s, o) => s + o.qty, 0);
-      latestLotStock = latestLot.totalQty - sold;
-    }
-
-    const orders = await prisma.order.findMany({
-      include: { payments: true },
-    });
-
-    const totalOrders = orders.length;
-    const totalOrderQty = orders.reduce((s, o) => s + o.qty, 0);
-    const pendingOrderList = orders.filter((o) => o.deliveryStatus === 'Pending');
-    const pendingDeliveries = pendingOrderList.length;
-    const pendingDeliveryQty = pendingOrderList.reduce((s, o) => s + o.qty, 0);
-    const pendingCollection = orders.reduce((sum, o) => {
-      const total = o.qty * o.unitPrice;
-      const paid = o.payments.reduce((ps, p) => ps + p.amount, 0);
-      return sum + Math.max(0, total - paid);
-    }, 0);
-
-    res.json({
-      latestLotCode,
-      latestLotStock,
-      totalOrders,
-      totalOrderQty,
-      pendingDeliveries,
-      pendingDeliveryQty,
-      pendingCollection,
-    });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

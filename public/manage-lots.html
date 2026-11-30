@@ -107,17 +107,24 @@
             : '<p class="text-muted" style="font-size:0.82rem;">No extra expenses added.</p>';
 
           return `
-            <div class="card">
+            <div class="card" style="${lot.isDefault ? 'border:2px solid #d97706;' : ''}">
               <div class="card-header">
                 <div>
-                  <div class="card-title">${lot.lotCode}</div>
+                  <div class="card-title">
+                    ${lot.lotCode}
+                    ${lot.isDefault ? '<span class="badge badge-warning" style="margin-left:6px;">⭐ Default Lot</span>' : ''}
+                  </div>
                   <div class="text-muted">Date: ${formatDateDDMMYYYY(lot.purchaseDate)}</div>
                 </div>
                 <div style="text-align:right;">
                   <span class="badge ${lot.remainingStock > 0 ? 'badge-success' : 'badge-danger'}">
                     Stock: ${lot.remainingStock} / ${lot.totalQty}
                   </span>
-                  <div class="mt-1">
+                  <div class="mt-1" style="display:flex; gap:4px; justify-content:flex-end;">
+                    ${!lot.isDefault
+                      ? `<button class="btn btn-primary btn-sm" onclick="setDefaultLot(${lot.id})">⭐ Set Default</button>`
+                      : ''
+                    }
                     <button class="btn btn-secondary btn-sm" onclick="editLot(${lot.id})">Edit</button>
                   </div>
                 </div>
@@ -142,6 +149,16 @@
             </div>
           `;
         }).join('');
+      } catch (err) {
+        alert(err.message);
+      }
+    }
+
+    async function setDefaultLot(id) {
+      try {
+        await apiRequest(`api/lots/${id}/set-default`, 'PATCH');
+        setStoredLotSelection(String(id));
+        loadLots();
       } catch (err) {
         alert(err.message);
       }
@@ -187,7 +204,8 @@
         if (id) {
           await apiRequest(`api/lots/${id}`, 'PUT', payload);
         } else {
-          await apiRequest('api/lots', 'POST', payload);
+          const created = await apiRequest('api/lots', 'POST', payload);
+          setStoredLotSelection(String(created.id));
         }
         closeLotModal();
         loadLots();

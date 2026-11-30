@@ -33,6 +33,7 @@ model PurchaseLot {
   totalQty     Int
   buyPrice     Int
   sellPrice    Int
+  isDefault    Boolean           @default(false)
   expenses     PurchaseExpense[]
   orders       Order[]
 }

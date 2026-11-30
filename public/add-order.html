@@ -33,7 +33,7 @@
       <div class="card">
         <label style="margin-bottom:8px;">2. Purchase Lot & Quantity *</label>
         <div class="form-group">
-          <label>Purchase Lot (Defaults to Latest)</label>
+          <label>Purchase Lot (Defaults to Active/Default Lot)</label>
           <select id="purchaseLotId" required onchange="onLotChange()"></select>
         </div>
 
@@ -239,11 +239,16 @@
         select.innerHTML = '<option value="">No Purchase Lots available! Add a lot first.</option>';
         return;
       }
+      const preferredId = resolveActiveLotId(allLots);
       select.innerHTML = allLots.map(lot =>
         `<option value="${lot.id}">
-          ${lot.lotCode} (Avail: ${lot.remainingStock}/${lot.totalQty} | ₹${lot.sellPrice})
+          ${lot.isDefault ? '⭐ ' : ''}${lot.lotCode} (Avail: ${lot.remainingStock}/${lot.totalQty} | ₹${lot.sellPrice})
         </option>`
       ).join('');
+
+      if (preferredId !== 'all') {
+        select.value = preferredId;
+      }
       onLotChange();
     }
 

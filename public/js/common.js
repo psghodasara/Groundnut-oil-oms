@@ -7,7 +7,13 @@ async function apiRequest(url, method = 'GET', body = null) {
   if (body) options.body = JSON.stringify(body);
 
   const response = await fetch(url, options);
-  const data = await response.json();
+  const text = await response.text();
+  let data;
+  try {
+    data = JSON.parse(text);
+  } catch (e) {
+    throw new Error(`Server returned invalid response (${response.status}). Check if node server.js is running.`);
+  }
   if (!response.ok) {
     throw new Error(data.error || 'Something went wrong');
   }
@@ -53,6 +59,74 @@ function renderDynamicAddress(customer) {
 
   if (lines.length === 0) return '<p class="text-muted">No address recorded</p>';
   return `<div class="address-block">${lines.map((l) => `<p>${l}</p>`).join('')}</div>`;
+}
+
+// ==========================================
+// GLOBAL ACTIVE LOT WORKSPACE HELPERS
+// ==========================================
+function getStoredLotSelection() {
+  return localStorage.getItem('oms_active_lot') || 'default';
+}
+
+function setStoredLotSelection(val) {
+  localStorage.setItem('oms_active_lot', val);
+}
+
+// Resolves the active lot ID (number) or 'all' from fetched lots list
+function resolveActiveLotId(lots) {
+  if (!lots || lots.length === 0) return 'all';
+  const stored = getStoredLotSelection();
+  if (stored === 'all') return 'all';
+
+  if (stored !== 'default') {
+    const found = lots.find((l) => String(l.id) === String(stored));
+    if (found) return found.id;
+  }
+
+  const defLot = lots.find((l) => l.isDefault) || lots[0];
+  return defLot.id;
+}
+
+// Renders sticky Active Lot Bar right below .app-header and calls onLotChangeCallback(selectedLotIdOrAll)
+function renderActiveLotBar(lots, onLotChangeCallback) {
+  let bar = document.getElementById('globalLotBar');
+  if (!bar) {
+    const header = document.querySelector('.app-header');
+    bar = document.createElement('div');
+    bar.id = 'globalLotBar';
+    bar.style.cssText =
+      'background:#fffbeb; border-bottom:1px solid #fde68a; padding:8px 14px; display:flex; justify-content:space-between; align-items:center; gap:8px; position:sticky; top:52px; z-index:95;';
+    header.insertAdjacentElement('afterend', bar);
+  }
+
+  const activeId = resolveActiveLotId(lots);
+  const optionsHtml =
+    lots
+      .map(
+        (l) =>
+          `<option value="${l.id}" ${String(activeId) === String(l.id) ? 'selected' : ''}>
+            ${l.isDefault ? '⭐ ' : ''}${l.lotCode} (Stock: ${l.remainingStock}/${l.totalQty})
+          </option>`
+      )
+      .join('') +
+    `<option value="all" ${activeId === 'all' ? 'selected' : ''}>📦 All Lots (Combined)</option>`;
+
+  bar.innerHTML = `
+    <span style="font-size:0.8rem; font-weight:700; color:#92400e; white-space:nowrap;">🛢️ Active Lot:</span>
+    <select id="globalLotSelect" style="padding:5px 8px; font-size:0.84rem; font-weight:600; border-color:#f59e0b; background:#fff; max-width:240px;">
+      ${optionsHtml}
+    </select>
+  `;
+
+  document.getElementById('globalLotSelect').addEventListener('change', (e) => {
+    const val = e.target.value;
+    setStoredLotSelection(val);
+    if (onLotChangeCallback) {
+      onLotChangeCallback(val === 'all' ? 'all' : Number(val));
+    }
+  });
+
+  return activeId;
 }
 
 // Render Bottom Navigation Bar across all pages
