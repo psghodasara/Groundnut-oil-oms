@@ -21,39 +21,86 @@
       font-size: 0.92rem;
     }
 
+    /* Compact Filter/Sort Trigger Bar */
+    .filter-bar-compact {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 12px;
+      margin-bottom: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+    }
+
+    /* Overlay Filter/Sort Modal Styling */
+    .fs-modal-box {
+      background: #fff;
+      width: 100%;
+      max-width: 440px;
+      max-height: 88vh;
+      border-radius: 16px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.25);
+    }
+    .fs-modal-header {
+      padding: 14px 16px;
+      background: #fffbeb;
+      border-bottom: 1px solid #fde68a;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .fs-modal-body {
+      padding: 14px 16px;
+      overflow-y: auto;
+      flex: 1;
+    }
+    .fs-modal-footer {
+      padding: 12px 16px;
+      background: #f8fafc;
+      border-top: 1px solid var(--border);
+      display: flex;
+      gap: 8px;
+    }
+
     .stage-list {
       display: flex;
       flex-direction: column;
       gap: 6px;
-      margin-top: 6px;
+      margin-top: 8px;
     }
     .stage-row {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 4px 6px;
-      border-radius: 6px;
+      padding: 6px 8px;
+      border-radius: 8px;
       background: #f8fafc;
     }
     .chk-grid {
       display: grid;
       grid-template-columns: 1fr 1fr;
-      gap: 6px 10px;
-      margin-top: 6px;
+      gap: 8px 10px;
+      margin-top: 8px;
     }
     .chk-label {
       display: flex;
       align-items: center;
-      gap: 6px;
-      font-size: 0.82rem;
+      gap: 7px;
+      font-size: 0.84rem;
       font-weight: 600;
       color: var(--text);
       cursor: pointer;
       margin: 0;
     }
     .chk-label input[type="checkbox"] {
-      width: 16px;
-      height: 16px;
+      width: 17px;
+      height: 17px;
       margin: 0;
       accent-color: var(--primary-dark);
     }
@@ -63,8 +110,8 @@
       color: #b45309;
       background: #fef3c7;
       border: 1px solid #fde68a;
-      border-radius: 4px;
-      padding: 1px 6px;
+      border-radius: 5px;
+      padding: 2px 8px;
       cursor: pointer;
     }
   </style>
@@ -80,7 +127,7 @@
 
   <main class="container">
     <!-- LOT-WISE KPI SUMMARY CARDS -->
-    <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:12px;">
+    <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:10px;">
       <div class="card" style="margin:0; border-left:4px solid #d97706;">
         <div class="text-muted" style="font-size:0.78rem;">Lot Stock (<span id="kpiLotCode">-</span>)</div>
         <div id="kpiLotStock" style="font-size:1.25rem; font-weight:800; color:#b45309;">0 Units</div>
@@ -99,20 +146,59 @@
       </div>
     </div>
 
-    <!-- COLLAPSIBLE FILTER & SORT PANEL -->
-    <div class="card" style="padding:10px 12px;">
-      <div class="flex-between" style="cursor:pointer;" onclick="toggleFilterBox()">
-        <strong style="font-size:0.9rem;">🔍 Filter & Sort <span id="activeFilterSummary" class="text-muted" style="font-weight:500; font-size:0.78rem;">(All 6 Stages • Order Date ↓)</span> ▾</strong>
-        <button type="button" class="btn btn-secondary btn-sm" onclick="event.stopPropagation(); resetFilters();">Reset</button>
+    <!-- COMPACT SINGLE-LINE FILTER & SORT TRIGGER BAR -->
+    <div class="filter-bar-compact">
+      <button type="button" class="btn btn-primary btn-sm" onclick="openFilterModal()" style="white-space:nowrap;">
+        🔍 Filter & Sort
+      </button>
+      <span id="activeFilterSummary" class="text-muted" style="font-size:0.78rem; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
+        View All • Name ↑
+      </span>
+      <button type="button" id="quickResetBtn" class="btn btn-secondary btn-sm" onclick="resetFilters()" style="display:none; padding:4px 8px; font-size:0.75rem;">
+        Reset
+      </button>
+    </div>
+
+    <!-- SYMBOL LEGEND BAR -->
+    <div class="text-muted" style="font-size:0.73rem; margin-bottom:8px; padding:0 4px;">
+      📝 Planned • 🚚 Delivered • 🪙 Partial • 💵 Full (Unconfirmed) • 💚💵 Confirmed • ✅ Done
+    </div>
+
+    <!-- ORDERS LIST -->
+    <div id="ordersList">
+      <p class="text-muted">Loading orders...</p>
+    </div>
+  </main>
+
+  <!-- FILTER & SORT OVERLAY MODAL -->
+  <div class="modal-backdrop" id="filterSortModal" onclick="if(event.target === this) closeFilterModal()">
+    <div class="fs-modal-box">
+      <div class="fs-modal-header">
+        <strong style="font-size:1rem; color:#92400e;">🔍 Filter & Sort Orders</strong>
+        <button type="button" class="close-btn" onclick="closeFilterModal()">×</button>
       </div>
 
-      <div id="filterControls" style="display:none; margin-top:10px; padding-top:10px; border-top:1px dashed var(--border);">
-        <!-- 6 LIFECYCLE STAGE CHECKBOXES (UNCHECK TO EXCLUDE) -->
-        <div style="margin-bottom:10px;">
+      <div class="fs-modal-body">
+        <!-- 1. SORT BY SECTION (DEFAULT: ALPHABETICAL NAME ASC) -->
+        <div style="margin-bottom:14px;">
+          <div class="flex-between">
+            <span style="font-size:0.78rem; font-weight:700; color:var(--text-muted); text-transform:uppercase;">Sort By</span>
+            <button type="button" class="btn btn-primary btn-sm" id="sortDirBtn" onclick="toggleSortDir()">↑ Asc</button>
+          </div>
+          <div class="chk-grid">
+            <label class="chk-label"><input type="checkbox" class="sort-chk" value="name" checked onchange="onSortCheckboxChange(this)" /> Alphabetical Name</label>
+            <label class="chk-label"><input type="checkbox" class="sort-chk" value="orderDate" onchange="onSortCheckboxChange(this)" /> Order Date</label>
+            <label class="chk-label"><input type="checkbox" class="sort-chk" value="deliveryDate" onchange="onSortCheckboxChange(this)" /> Delivery Date</label>
+            <label class="chk-label"><input type="checkbox" class="sort-chk" value="paymentDate" onchange="onSortCheckboxChange(this)" /> Payment Date</label>
+          </div>
+        </div>
+
+        <!-- 2. LIFECYCLE STAGES SECTION (DEFAULT: VIEW ALL / ALL 6 CHECKED) -->
+        <div style="margin-bottom:14px; padding-top:12px; border-top:1px dashed var(--border);">
           <div class="flex-between">
             <span style="font-size:0.78rem; font-weight:700; color:var(--text-muted); text-transform:uppercase;">Lifecycle Stages (Uncheck to Hide)</span>
-            <label class="chk-label" style="font-size:0.78rem; color:#b45309;">
-              <input type="checkbox" id="chkSelectAll" checked onchange="onSelectAllStages(this.checked)" /> Select All
+            <label class="chk-label" style="font-size:0.8rem; color:#b45309;">
+              <input type="checkbox" id="chkSelectAll" checked onchange="onSelectAllStages(this.checked)" /> View All
             </label>
           </div>
 
@@ -144,22 +230,9 @@
           </div>
         </div>
 
-        <!-- SORT CHECKBOXES + ASC/DESC TOGGLE -->
-        <div style="margin-bottom:10px; padding-top:8px; border-top:1px dashed var(--border);">
-          <div class="flex-between">
-            <span style="font-size:0.78rem; font-weight:700; color:var(--text-muted); text-transform:uppercase;">Sort By</span>
-            <button type="button" class="btn btn-primary btn-sm" id="sortDirBtn" onclick="toggleSortDir()">↓ Desc</button>
-          </div>
-          <div class="chk-grid">
-            <label class="chk-label"><input type="checkbox" class="sort-chk" value="orderDate" checked onchange="onSortCheckboxChange(this)" /> Order Date</label>
-            <label class="chk-label"><input type="checkbox" class="sort-chk" value="name" onchange="onSortCheckboxChange(this)" /> Alphabetical Name</label>
-            <label class="chk-label"><input type="checkbox" class="sort-chk" value="deliveryDate" onchange="onSortCheckboxChange(this)" /> Delivery Date</label>
-            <label class="chk-label"><input type="checkbox" class="sort-chk" value="paymentDate" onchange="onSortCheckboxChange(this)" /> Payment Date</label>
-          </div>
-        </div>
-
-        <!-- SECONDARY DROPDOWN FILTERS -->
-        <div style="padding-top:8px; border-top:1px dashed var(--border);">
+        <!-- 3. DATE, ROUND & LOCALITY FILTERS -->
+        <div style="padding-top:12px; border-top:1px dashed var(--border);">
+          <div style="font-size:0.78rem; font-weight:700; color:var(--text-muted); text-transform:uppercase; margin-bottom:8px;">Additional Filters</div>
           <div class="form-row">
             <div class="form-group" style="margin-bottom:8px;">
               <label style="font-size:0.78rem;">Delivery Date</label>
@@ -181,18 +254,13 @@
           </div>
         </div>
       </div>
-    </div>
 
-    <!-- SYMBOL LEGEND BAR -->
-    <div class="text-muted" style="font-size:0.73rem; margin-bottom:8px; padding:0 4px;">
-      📝 Planned • 🚚 Delivered • 🪙 Partial • 💵 Full (Unconfirmed) • 💚💵 Confirmed • ✅ Done
+      <div class="fs-modal-footer">
+        <button type="button" class="btn btn-secondary" style="flex:1;" onclick="resetFilters()">Reset Default</button>
+        <button type="button" class="btn btn-primary" style="flex:2;" id="applyModalBtn" onclick="closeFilterModal()">Show Orders</button>
+      </div>
     </div>
-
-    <!-- ORDERS LIST -->
-    <div id="ordersList">
-      <p class="text-muted">Loading orders...</p>
-    </div>
-  </main>
+  </div>
 
   <!-- ADD PAYMENT MODAL -->
   <div class="modal-backdrop" id="paymentModal">
@@ -310,8 +378,9 @@
     let allPaymentMethods = [];
     let activeLotId = 'all';
 
-    let sortField = 'orderDate';
-    let sortDir = 'desc';
+    // Default sort on page load/refresh: Alphabetical Name Ascending
+    let sortField = 'name';
+    let sortDir = 'asc';
 
     const STAGE_LABELS = {
       1: 'Order Received',
@@ -321,6 +390,14 @@
       5: 'Confirmed & Undelivered',
       6: 'Completed',
     };
+
+    function openFilterModal() {
+      document.getElementById('filterSortModal').classList.add('open');
+    }
+
+    function closeFilterModal() {
+      document.getElementById('filterSortModal').classList.remove('open');
+    }
 
     function getStatusSymbols(o) {
       if (o.stageCode === 6) {
@@ -407,7 +484,6 @@
       document.getElementById('kpiPendingCollection').textContent = formatINR(pendingCollection);
       document.getElementById('kpiTotalOrders').textContent = `${lotOrders.length} (${totalQty} Units)`;
 
-      // Update per-stage live counts for the active lot
       for (let s = 1; s <= 6; s++) {
         const cnt = lotOrders.filter(o => o.stageCode === s).length;
         const el = document.getElementById(`cntStage${s}`);
@@ -532,10 +608,10 @@
       document.getElementById('filterRound').value = '';
       document.getElementById('filterLocality').value = '';
 
-      sortField = 'orderDate';
-      sortDir = 'desc';
+      sortField = 'name';
+      sortDir = 'asc';
       document.querySelectorAll('.sort-chk').forEach(cb => {
-        cb.checked = cb.value === 'orderDate';
+        cb.checked = cb.value === 'name';
       });
       updateSortDirButton();
       renderOrders();
@@ -551,20 +627,29 @@
         .map(cb => Number(cb.value));
 
       const sortNames = {
-        orderDate: 'Order Date',
         name: 'Name',
+        orderDate: 'Order Date',
         deliveryDate: 'Delivery Date',
         paymentDate: 'Payment Date',
       };
       const stageText =
         checkedStages.length === 6
-          ? 'All 6 Stages'
+          ? 'View All'
           : checkedStages.length === 0
           ? '0 Stages'
           : `Stages: ${checkedStages.join(',')}`;
 
       document.getElementById('activeFilterSummary').textContent =
-        `(${stageText} • ${sortNames[sortField]} ${sortDir === 'asc' ? '↑' : '↓'})`;
+        `${stageText} • ${sortNames[sortField]} ${sortDir === 'asc' ? '↑' : '↓'}`;
+
+      const isModified =
+        checkedStages.length !== 6 ||
+        fDate !== '' ||
+        fRound !== '' ||
+        fLoc !== '' ||
+        sortField !== 'name' ||
+        sortDir !== 'asc';
+      document.getElementById('quickResetBtn').style.display = isModified ? 'inline-flex' : 'none';
 
       let filtered = allOrders.filter(o => {
         if (activeLotId !== 'all' && Number(o.purchaseLotId) !== Number(activeLotId)) {
@@ -605,6 +690,8 @@
         const diff = new Date(a.orderDate) - new Date(b.orderDate);
         return diff !== 0 ? mult * diff : mult * (a.id - b.id);
       });
+
+      document.getElementById('applyModalBtn').textContent = `Show ${filtered.length} Orders`;
 
       const container = document.getElementById('ordersList');
       if (filtered.length === 0) {
@@ -797,11 +884,6 @@
 
     function closePaymentModal() {
       document.getElementById('paymentModal').classList.remove('open');
-    }
-
-    function toggleFilterBox() {
-      const box = document.getElementById('filterControls');
-      box.style.display = box.style.display === 'none' ? 'block' : 'none';
     }
 
     document.getElementById('addPaymentForm').addEventListener('submit', async (e) => {
