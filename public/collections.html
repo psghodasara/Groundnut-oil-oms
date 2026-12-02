@@ -5,6 +5,59 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Payment Collections - Groundnut Oil OMS</title>
   <link rel="stylesheet" href="css/style.css" />
+  <style>
+    /* Single-Row 3-Card Interactive KPI Strip */
+    .kpi-row-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .kpi-btn-card {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 8px;
+      text-align: left;
+      cursor: pointer;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+      transition: transform 0.1s ease, box-shadow 0.15s ease, background 0.15s ease;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      min-width: 0;
+    }
+    .kpi-btn-card:active {
+      transform: scale(0.97);
+    }
+    .kpi-btn-card.kpi-amber { border-left: 4px solid #d97706; }
+    .kpi-btn-card.kpi-green { border-left: 4px solid #16a34a; }
+    .kpi-btn-card.kpi-purple { border-left: 4px solid #9333ea; }
+
+    .kpi-btn-card.active-amber { background: #fffbeb; border-color: #fcd34d; box-shadow: 0 0 0 1px #d97706; }
+    .kpi-btn-card.active-green { background: #f0fdf4; border-color: #86efac; box-shadow: 0 0 0 1px #16a34a; }
+    .kpi-btn-card.active-purple { background: #faf5ff; border-color: #d8b4fe; box-shadow: 0 0 0 1px #9333ea; }
+
+    .kpi-top-line {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 0.72rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      margin-bottom: 3px;
+    }
+    .kpi-val-line {
+      font-size: 0.96rem;
+      font-weight: 800;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+  </style>
 </head>
 <body>
   <header class="app-header">
@@ -13,44 +66,40 @@
   </header>
 
   <main class="container">
-    <!-- DATE RANGE & QUICK FILTERS -->
-    <div class="card">
-      <div style="display:flex; gap:6px; margin-bottom:10px;">
-        <button type="button" class="btn btn-secondary btn-sm" onclick="setQuickRange('today')">Today</button>
-        <button type="button" class="btn btn-secondary btn-sm" onclick="setQuickRange('month')">This Month</button>
-        <button type="button" class="btn btn-primary btn-sm" onclick="setQuickRange('all')">All Dates</button>
-      </div>
-      <div class="form-row">
-        <div class="form-group" style="margin-bottom:0;">
-          <label style="font-size:0.78rem;">From Date</label>
-          <input type="date" id="fromDate" onchange="renderCollections()" />
+    <!-- SINGLE-ROW 3 INTERACTIVE KPI ACTION CARDS -->
+    <div class="kpi-row-3">
+      <button type="button" id="cardTotalColl" class="kpi-btn-card kpi-amber active-amber" onclick="setCollectionFilter('all')">
+        <div class="kpi-top-line">
+          <span>Total Coll.</span>
+          <span>▸</span>
         </div>
-        <div class="form-group" style="margin-bottom:0;">
-          <label style="font-size:0.78rem;">To Date</label>
-          <input type="date" id="toDate" onchange="renderCollections()" />
+        <div id="kpiTotalAmount" class="kpi-val-line" style="color:#b45309;">₹0</div>
+      </button>
+
+      <button type="button" id="cardConfirmed" class="kpi-btn-card kpi-green" onclick="setCollectionFilter('confirmed')">
+        <div class="kpi-top-line">
+          <span>💚 Confirmed</span>
+          <span>▸</span>
         </div>
-      </div>
+        <div id="kpiConfirmedAmount" class="kpi-val-line" style="color:#15803d;">₹0</div>
+      </button>
+
+      <button type="button" id="cardPendingConf" class="kpi-btn-card kpi-purple" onclick="setCollectionFilter('pending')">
+        <div class="kpi-top-line">
+          <span>💵 Conf. Pend.</span>
+          <span>▸</span>
+        </div>
+        <div id="kpiPendingAmount" class="kpi-val-line" style="color:#7e22ce;">₹0</div>
+      </button>
     </div>
 
-    <!-- LOT-WISE COLLECTION KPI -->
-    <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:12px;">
-      <div class="card" style="margin:0; border-left:4px solid #16a34a;">
-        <div class="text-muted" style="font-size:0.78rem;">💚 Confirmed Received</div>
-        <div id="kpiConfirmedTotal" style="font-size:1.25rem; font-weight:800; color:#15803d;">₹0</div>
-      </div>
-      <div class="card" style="margin:0; border-left:4px solid #9333ea;">
-        <div class="text-muted" style="font-size:0.78rem;">💵 Pending Confirmation</div>
-        <div id="kpiUnconfirmedTotal" style="font-size:1.25rem; font-weight:800; color:#7e22ce;">₹0</div>
-      </div>
-    </div>
-
-    <!-- EXPANDABLE PAYMENT METHOD CARDS -->
-    <div id="methodsSummaryContainer">
-      <p class="text-muted">Loading payment collections...</p>
+    <!-- MODE-WISE COLLECTION BREAKDOWN -->
+    <div id="modeCardsContainer">
+      <p class="text-muted">Loading collection summary...</p>
     </div>
   </main>
 
-  <!-- EDIT PAYMENT MODAL -->
+  <!-- EDIT INDIVIDUAL PAYMENT MODAL -->
   <div class="modal-backdrop" id="editPaymentModal">
     <div class="modal-box">
       <div class="modal-header">
@@ -79,46 +128,43 @@
   <script src="js/common.js"></script>
   <script>
     renderBottomNav('dashboard');
-    let allPayments = [];
-    let allMethods = [];
+    let allOrders = [];
+    let allPaymentMethods = [];
     let allLots = [];
     let activeLotId = 'all';
+    let collectionFilter = 'all'; // 'all' | 'confirmed' | 'pending'
+    const expandedModes = new Set();
 
-    function setQuickRange(type) {
-      const today = new Date();
-      const yyyy = today.getFullYear();
-      const mm = String(today.getMonth() + 1).padStart(2, '0');
-      const dd = String(today.getDate()).padStart(2, '0');
-      const todayStr = `${yyyy}-${mm}-${dd}`;
-
-      if (type === 'today') {
-        document.getElementById('fromDate').value = todayStr;
-        document.getElementById('toDate').value = todayStr;
-      } else if (type === 'month') {
-        document.getElementById('fromDate').value = `${yyyy}-${mm}-01`;
-        document.getElementById('toDate').value = todayStr;
-      } else {
-        document.getElementById('fromDate').value = '';
-        document.getElementById('toDate').value = '';
-      }
+    function setCollectionFilter(mode) {
+      collectionFilter = mode;
       renderCollections();
     }
 
-    async function loadCollections() {
+    function updateCardHighlights() {
+      document.getElementById('cardTotalColl').classList.toggle('active-amber', collectionFilter === 'all');
+      document.getElementById('cardConfirmed').classList.toggle('active-green', collectionFilter === 'confirmed');
+      document.getElementById('cardPendingConf').classList.toggle('active-purple', collectionFilter === 'pending');
+    }
+
+    async function loadCollectionsData() {
       try {
-        [allPayments, allMethods, allLots] = await Promise.all([
-          apiRequest('api/payments'),
+        const [orders, methods, lots] = await Promise.all([
+          apiRequest('api/orders'),
           apiRequest('api/payment-methods'),
           apiRequest('api/lots'),
         ]);
+        allOrders = orders;
+        allPaymentMethods = methods;
+        allLots = lots;
 
         activeLotId = renderActiveLotBar(allLots, (newLotId) => {
           activeLotId = newLotId;
           renderCollections();
         });
 
-        document.getElementById('editPayMode').innerHTML =
-          allMethods.map(m => `<option value="${m.name}">${m.name}</option>`).join('');
+        document.getElementById('editPayMode').innerHTML = allPaymentMethods
+          .map(m => `<option value="${m.name}">${m.name}</option>`)
+          .join('');
 
         renderCollections();
       } catch (err) {
@@ -126,111 +172,146 @@
       }
     }
 
-    function renderCollections() {
-      const fromStr = document.getElementById('fromDate').value;
-      const toStr = document.getElementById('toDate').value;
+    function toggleModeCard(idx) {
+      if (expandedModes.has(idx)) {
+        expandedModes.delete(idx);
+      } else {
+        expandedModes.add(idx);
+      }
+      renderCollections();
+    }
 
-      const filtered = allPayments.filter(p => {
-        if (activeLotId !== 'all' && Number(p.order.purchaseLotId) !== Number(activeLotId)) {
-          return false;
+    function renderCollections() {
+      updateCardHighlights();
+
+      // Flatten all payment entries scoped to the active lot
+      const lotPayments = [];
+      allOrders.forEach(o => {
+        if (activeLotId !== 'all' && Number(o.purchaseLotId) !== Number(activeLotId)) {
+          return;
         }
-        const pDate = formatDateInput(p.paymentDate);
-        if (fromStr && pDate < fromStr) return false;
-        if (toStr && pDate > toStr) return false;
+        o.payments.forEach(p => {
+          lotPayments.push({
+            ...p,
+            orderId: o.id,
+            customerName: o.customer.name,
+            mobileNo: o.customer.mobileNo,
+            lotCode: o.purchaseLot.lotCode,
+          });
+        });
+      });
+
+      // KPI totals across the active lot
+      let confirmedTotal = 0;
+      let pendingTotal = 0;
+      lotPayments.forEach(p => {
+        if (p.isConfirmed) confirmedTotal += p.amount;
+        else pendingTotal += p.amount;
+      });
+      const grandTotal = confirmedTotal + pendingTotal;
+
+      document.getElementById('kpiTotalAmount').textContent = formatINR(grandTotal);
+      document.getElementById('kpiConfirmedAmount').textContent = formatINR(confirmedTotal);
+      document.getElementById('kpiPendingAmount').textContent = formatINR(pendingTotal);
+
+      // Filter displayed transactions based on clicked KPI card
+      const visiblePayments = lotPayments.filter(p => {
+        if (collectionFilter === 'confirmed') return p.isConfirmed;
+        if (collectionFilter === 'pending') return !p.isConfirmed;
         return true;
       });
 
-      const confirmedSum = filtered.filter(p => p.isConfirmed).reduce((s, p) => s + p.amount, 0);
-      const unconfirmedSum = filtered.filter(p => !p.isConfirmed).reduce((s, p) => s + p.amount, 0);
-
-      document.getElementById('kpiConfirmedTotal').textContent = formatINR(confirmedSum);
-      document.getElementById('kpiUnconfirmedTotal').textContent = formatINR(unconfirmedSum);
-
-      const methodNames = allMethods.map(m => m.name);
-      filtered.forEach(p => {
-        if (!methodNames.includes(p.mode)) methodNames.push(p.mode);
+      // Group by Payment Method (include all configured methods first)
+      const modeMap = {};
+      allPaymentMethods.forEach(m => {
+        modeMap[m.name] = { mode: m.name, total: 0, confirmed: 0, pending: 0, items: [] };
       });
 
-      const container = document.getElementById('methodsSummaryContainer');
-      if (methodNames.length === 0) {
-        container.innerHTML = '<div class="card text-muted">No payment methods configured.</div>';
+      visiblePayments.forEach(p => {
+        if (!modeMap[p.mode]) {
+          modeMap[p.mode] = { mode: p.mode, total: 0, confirmed: 0, pending: 0, items: [] };
+        }
+        modeMap[p.mode].total += p.amount;
+        if (p.isConfirmed) modeMap[p.mode].confirmed += p.amount;
+        else modeMap[p.mode].pending += p.amount;
+        modeMap[p.mode].items.push(p);
+      });
+
+      const modeList = Object.values(modeMap).filter(m => m.total > 0 && m.items.length > 0);
+      const container = document.getElementById('modeCardsContainer');
+
+      if (modeList.length === 0) {
+        container.innerHTML = '<div class="card text-muted">No collections match the selected lot and filter.</div>';
         return;
       }
 
-      container.innerHTML = methodNames.map((modeName, idx) => {
-        const items = filtered.filter(p => p.mode === modeName);
-        const total = items.reduce((s, p) => s + p.amount, 0);
-        const conf = items.filter(p => p.isConfirmed).reduce((s, p) => s + p.amount, 0);
-        const unconf = items.filter(p => !p.isConfirmed).reduce((s, p) => s + p.amount, 0);
+      container.innerHTML = modeList.map((m, idx) => {
+        m.items.sort((a, b) => new Date(b.paymentDate) - new Date(a.paymentDate) || b.id - a.id);
+        const isOpen = expandedModes.has(idx);
 
-        const rowsHtml = items.length > 0
-          ? items.map(p => `
-              <div class="flex-between" style="padding:8px 0; border-top:1px dashed var(--border); font-size:0.86rem; gap:6px;">
-                <div>
-                  <strong>${p.order.customer.name}</strong>
-                  <span class="text-muted" style="font-size:0.78rem;">(#${p.orderId} • ${formatDateDDMMYYYY(p.paymentDate)})</span>
-                  <div style="font-size:0.84rem; font-weight:700; color:#1e293b;">${formatINR(p.amount)}</div>
+        const itemsHtml = m.items.length === 0
+          ? '<div class="text-muted" style="font-size:0.84rem; padding-top:8px;">No matching payments under this mode.</div>'
+          : m.items.map(item => `
+              <div style="border-top:1px dashed #cbd5e1; padding:8px 0; font-size:0.85rem;">
+                <div class="flex-between">
+                  <div>
+                    ${item.isConfirmed ? '💚' : '💵'} <strong>${item.customerName}</strong>
+                    <span class="text-muted" style="font-size:0.78rem;">(#${item.orderId} • ${item.lotCode})</span>
+                  </div>
+                  <strong style="color:${item.isConfirmed ? '#16a34a' : '#7e22ce'};">${formatINR(item.amount)}</strong>
                 </div>
-                <div style="display:flex; gap:4px; flex-shrink:0;">
-                  ${p.isConfirmed
-                    ? `<button type="button" class="btn btn-secondary btn-sm" style="font-size:0.73rem;" onclick="toggleConfirm(${p.id}, false)">💚 Confirmed</button>`
-                    : `<button type="button" class="btn btn-success btn-sm" style="font-size:0.73rem;" onclick="toggleConfirm(${p.id}, true)">✓ Confirm</button>`
-                  }
-                  <button type="button" class="btn btn-secondary btn-sm" style="font-size:0.73rem;" title="Edit Payment" onclick="openEditPaymentModal(${p.id})">✎</button>
-                  <button type="button" class="btn btn-danger btn-sm" style="font-size:0.73rem;" title="Delete Payment" onclick="deletePayment(${p.id})">✕</button>
+                <div class="flex-between mt-1" style="gap:4px;">
+                  <span class="text-muted" style="font-size:0.78rem;">Date: ${formatDateDDMMYYYY(item.paymentDate)}</span>
+                  <div style="display:flex; gap:4px;">
+                    ${item.isConfirmed
+                      ? `<button type="button" class="btn btn-secondary btn-sm" style="padding:2px 8px; font-size:0.72rem;" onclick="event.stopPropagation(); toggleConfirm(${item.id}, false)">Confirmed ✓</button>`
+                      : `<button type="button" class="btn btn-success btn-sm" style="padding:2px 8px; font-size:0.72rem;" onclick="event.stopPropagation(); toggleConfirm(${item.id}, true)">✓ Confirm</button>`
+                    }
+                    <button type="button" class="btn btn-secondary btn-sm" style="padding:2px 6px; font-size:0.72rem;" title="Edit Payment" onclick="event.stopPropagation(); openEditPaymentModal(${item.id}, '${formatDateInput(item.paymentDate)}', '${item.mode.replace(/'/g, "\\'")}', ${item.amount})">✎</button>
+                    <button type="button" class="btn btn-danger btn-sm" style="padding:2px 6px; font-size:0.72rem;" title="Delete Payment" onclick="event.stopPropagation(); deletePayment(${item.id})">✕</button>
+                  </div>
                 </div>
               </div>
-            `).join('')
-          : '<p class="text-muted" style="padding-top:8px; font-size:0.82rem;">No payments received via this method for this lot/date range.</p>';
+            `).join('');
 
         return `
-          <div class="card" style="border-left:4px solid #d97706;">
-            <div class="flex-between" style="cursor:pointer; user-select:none;" onclick="toggleMethodCard(${idx})">
+          <div class="card" style="border-left:5px solid #d97706;">
+            <div class="flex-between" style="cursor:pointer;" onclick="toggleModeCard(${idx})">
               <div>
-                <div class="card-title">${modeName} <span class="text-muted" style="font-size:0.8rem;">(${items.length})</span></div>
+                <strong style="font-size:1.02rem;">${m.mode}</strong>
+                <span class="text-muted" style="font-size:0.8rem;"> (${m.items.length})</span>
                 <div style="font-size:0.78rem; margin-top:2px;">
-                  <span style="color:#16a34a; font-weight:600;">💚 ${formatINR(conf)}</span> •
-                  <span style="color:#7e22ce; font-weight:600;">💵 ${formatINR(unconf)}</span>
+                  <span style="color:#16a34a; font-weight:600;">💚 ${formatINR(m.confirmed)}</span> •
+                  <span style="color:#7e22ce; font-weight:600;">💵 ${formatINR(m.pending)}</span>
                 </div>
               </div>
               <div style="text-align:right;">
-                <div style="font-size:1.1rem; font-weight:800; color:#b45309;">${formatINR(total)}</div>
-                <span id="mChev_${idx}" class="text-muted" style="font-size:0.8rem;">Tap for details ▾</span>
+                <div style="font-size:1.1rem; font-weight:800; color:#b45309;">${formatINR(m.total)}</div>
+                <span class="text-muted" style="font-size:0.75rem;">${isOpen ? 'Hide ▲' : 'Tap for details ▼'}</span>
               </div>
             </div>
-
-            <div id="mDetails_${idx}" style="display:none; margin-top:8px;">
-              ${rowsHtml}
+            <div style="display:${isOpen ? 'block' : 'none'}; margin-top:8px;">
+              ${itemsHtml}
             </div>
           </div>
         `;
       }).join('');
     }
 
-    function toggleMethodCard(idx) {
-      const box = document.getElementById(`mDetails_${idx}`);
-      const chev = document.getElementById(`mChev_${idx}`);
-      const hidden = box.style.display === 'none';
-      box.style.display = hidden ? 'block' : 'none';
-      chev.textContent = hidden ? 'Hide details ▴' : 'Tap for details ▾';
-    }
-
     async function toggleConfirm(paymentId, isConfirmed) {
       try {
         await apiRequest(`api/payments/${paymentId}/confirm`, 'PATCH', { isConfirmed });
-        await loadCollections();
+        await loadCollectionsData();
       } catch (err) {
         alert(err.message);
       }
     }
 
-    function openEditPaymentModal(paymentId) {
-      const pay = allPayments.find(p => p.id === paymentId);
-      if (!pay) return;
-      document.getElementById('editPayId').value = pay.id;
-      document.getElementById('editPayDate').value = formatDateInput(pay.paymentDate);
-      document.getElementById('editPayMode').value = pay.mode;
-      document.getElementById('editPayAmount').value = pay.amount;
+    function openEditPaymentModal(payId, dateVal, modeVal, amountVal) {
+      document.getElementById('editPayId').value = payId;
+      document.getElementById('editPayDate').value = dateVal;
+      document.getElementById('editPayMode').value = modeVal;
+      document.getElementById('editPayAmount').value = amountVal;
       document.getElementById('editPaymentModal').classList.add('open');
     }
 
@@ -249,7 +330,7 @@
       try {
         await apiRequest(`api/payments/${payId}`, 'PUT', payload);
         closeEditPaymentModal();
-        await loadCollections();
+        await loadCollectionsData();
       } catch (err) {
         alert(err.message);
       }
@@ -259,13 +340,13 @@
       if (!confirm('Delete this payment entry?')) return;
       try {
         await apiRequest(`api/payments/${paymentId}`, 'DELETE');
-        await loadCollections();
+        await loadCollectionsData();
       } catch (err) {
         alert(err.message);
       }
     }
 
-    loadCollections();
+    loadCollectionsData();
   </script>
 </body>
 </html>

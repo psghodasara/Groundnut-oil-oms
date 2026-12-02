@@ -21,6 +21,58 @@
       font-size: 0.92rem;
     }
 
+    /* Single-Row 3-Card Interactive KPI Strip */
+    .kpi-row-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .kpi-btn-card {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 8px;
+      text-align: left;
+      cursor: pointer;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+      transition: transform 0.1s ease, box-shadow 0.15s ease, background 0.15s ease;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      min-width: 0;
+    }
+    .kpi-btn-card:active {
+      transform: scale(0.97);
+    }
+    .kpi-btn-card.kpi-blue { border-left: 4px solid #2563eb; }
+    .kpi-btn-card.kpi-red { border-left: 4px solid #dc2626; }
+    .kpi-btn-card.kpi-green { border-left: 4px solid #16a34a; }
+
+    .kpi-btn-card.active-blue { background: #eff6ff; border-color: #93c5fd; box-shadow: 0 0 0 1px #2563eb; }
+    .kpi-btn-card.active-red { background: #fef2f2; border-color: #fca5a5; box-shadow: 0 0 0 1px #dc2626; }
+    .kpi-btn-card.active-green { background: #f0fdf4; border-color: #86efac; box-shadow: 0 0 0 1px #16a34a; }
+
+    .kpi-top-line {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 0.72rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      margin-bottom: 3px;
+    }
+    .kpi-val-line {
+      font-size: 0.96rem;
+      font-weight: 800;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
     /* Compact Filter/Sort Trigger Bar */
     .filter-bar-compact {
       background: #fff;
@@ -173,24 +225,31 @@
   </header>
 
   <main class="container">
-    <!-- LOT-WISE KPI SUMMARY CARDS -->
-    <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:10px;">
-      <div class="card" style="margin:0; border-left:4px solid #d97706;">
-        <div class="text-muted" style="font-size:0.78rem;">Lot Stock (<span id="kpiLotCode">-</span>)</div>
-        <div id="kpiLotStock" style="font-size:1.25rem; font-weight:800; color:#b45309;">0 Units</div>
-      </div>
-      <div class="card" style="margin:0; border-left:4px solid #2563eb;">
-        <div class="text-muted" style="font-size:0.78rem;">Pending Deliveries</div>
-        <div id="kpiPendingDeliveries" style="font-size:1.25rem; font-weight:800; color:#1d4ed8;">0</div>
-      </div>
-      <div class="card" style="margin:0; border-left:4px solid #dc2626;">
-        <div class="text-muted" style="font-size:0.78rem;">Pending Collection</div>
-        <div id="kpiPendingCollection" style="font-size:1.25rem; font-weight:800; color:#dc2626;">₹0</div>
-      </div>
-      <div class="card" style="margin:0; border-left:4px solid #16a34a;">
-        <div class="text-muted" style="font-size:0.78rem;">Total Orders</div>
-        <div id="kpiTotalOrders" style="font-size:1.25rem; font-weight:800; color:#15803d;">0</div>
-      </div>
+    <!-- SINGLE-ROW 3 INTERACTIVE KPI ACTION CARDS -->
+    <div class="kpi-row-3">
+      <button type="button" id="cardTotalOrders" class="kpi-btn-card kpi-green active-green" onclick="applyKpiQuickFilter('all')">
+        <div class="kpi-top-line">
+          <span>Total Orders</span>
+          <span>▸</span>
+        </div>
+        <div id="kpiTotalOrders" class="kpi-val-line" style="color:#15803d;">0 (0 U)</div>
+      </button>
+
+      <button type="button" id="cardPendingDeliv" class="kpi-btn-card kpi-blue" onclick="applyKpiQuickFilter('pending_deliv')">
+        <div class="kpi-top-line">
+          <span>Pending Deliv.</span>
+          <span>▸</span>
+        </div>
+        <div id="kpiPendingDeliveries" class="kpi-val-line" style="color:#1d4ed8;">0 (0 U)</div>
+      </button>
+
+      <button type="button" id="cardPendingColl" class="kpi-btn-card kpi-red" onclick="applyKpiQuickFilter('pending_coll')">
+        <div class="kpi-top-line">
+          <span>Pending Coll.</span>
+          <span>▸</span>
+        </div>
+        <div id="kpiPendingCollection" class="kpi-val-line" style="color:#dc2626;">₹0</div>
+      </button>
     </div>
 
     <!-- COMPACT SINGLE-LINE FILTER, SORT & GUIDE TRIGGER BAR -->
@@ -294,11 +353,11 @@
           <div class="form-row">
             <div class="form-group" style="margin-bottom:8px;">
               <label style="font-size:0.78rem;">Delivery Date</label>
-              <input type="date" id="filterDate" onchange="renderOrders()" />
+              <input type="date" id="filterDate" onchange="onSecondaryFilterChange()" />
             </div>
             <div class="form-group" style="margin-bottom:8px;">
               <label style="font-size:0.78rem;">Delivery Round</label>
-              <select id="filterRound" onchange="renderOrders()">
+              <select id="filterRound" onchange="onSecondaryFilterChange()">
                 <option value="">All Rounds</option>
                 <option value="unassigned">Unassigned</option>
               </select>
@@ -306,7 +365,7 @@
           </div>
           <div class="form-group" style="margin-bottom:0;">
             <label style="font-size:0.78rem;">Locality</label>
-            <select id="filterLocality" onchange="renderOrders()">
+            <select id="filterLocality" onchange="onSecondaryFilterChange()">
               <option value="">All Localities</option>
             </select>
           </div>
@@ -501,6 +560,9 @@
     let allPaymentMethods = [];
     let activeLotId = 'all';
 
+    // Quick KPI mode: 'all' | 'pending_deliv' | 'pending_coll' | 'custom'
+    let kpiQuickMode = 'all';
+
     // Default sort on page load/refresh: Alphabetical Name Ascending
     let sortField = 'name';
     let sortDir = 'asc';
@@ -533,6 +595,44 @@
       document.getElementById('filterSortModal').classList.remove('open');
     }
 
+    function applyKpiQuickFilter(mode) {
+      kpiQuickMode = mode;
+      document.getElementById('filterDate').value = '';
+      document.getElementById('filterRound').value = '';
+      document.getElementById('filterLocality').value = '';
+
+      if (mode === 'pending_deliv') {
+        // Check stages that can contain Pending delivery (1, 2, 4, 5) and enforce deliveryStatus === 'Pending'
+        document.getElementById('chkSelectAll').checked = false;
+        document.querySelectorAll('.stage-chk').forEach(cb => {
+          const val = Number(cb.value);
+          cb.checked = [1, 2, 4, 5].includes(val);
+        });
+      } else if (mode === 'pending_coll') {
+        // Stage 3: Delivered with unpaid or partial payment
+        document.getElementById('chkSelectAll').checked = false;
+        document.querySelectorAll('.stage-chk').forEach(cb => {
+          cb.checked = Number(cb.value) === 3;
+        });
+      } else {
+        // 'all' -> View All 6 stages
+        document.getElementById('chkSelectAll').checked = true;
+        document.querySelectorAll('.stage-chk').forEach(cb => (cb.checked = true));
+      }
+
+      renderOrders();
+    }
+
+    function updateKpiCardHighlights() {
+      const cDel = document.getElementById('cardPendingDeliv');
+      const cCol = document.getElementById('cardPendingColl');
+      const cTot = document.getElementById('cardTotalOrders');
+
+      cDel.classList.toggle('active-blue', kpiQuickMode === 'pending_deliv');
+      cCol.classList.toggle('active-red', kpiQuickMode === 'pending_coll');
+      cTot.classList.toggle('active-green', kpiQuickMode === 'all');
+    }
+
     function getStatusSymbols(o) {
       if (o.stageCode === 6) {
         return '🚚 💚💵 ✅';
@@ -553,6 +653,7 @@
     }
 
     function onSelectAllStages(checked) {
+      kpiQuickMode = checked ? 'all' : 'custom';
       document.querySelectorAll('.stage-chk').forEach(cb => {
         cb.checked = checked;
       });
@@ -561,7 +662,17 @@
 
     function onSingleStageToggle() {
       const boxes = Array.from(document.querySelectorAll('.stage-chk'));
-      document.getElementById('chkSelectAll').checked = boxes.every(cb => cb.checked);
+      const allChecked = boxes.every(cb => cb.checked);
+      document.getElementById('chkSelectAll').checked = allChecked;
+
+      const checkedVals = boxes.filter(cb => cb.checked).map(cb => Number(cb.value));
+      if (allChecked && !hasSecondaryFilters()) {
+        kpiQuickMode = 'all';
+      } else if (checkedVals.length === 1 && checkedVals[0] === 3 && !hasSecondaryFilters()) {
+        kpiQuickMode = 'pending_coll';
+      } else {
+        kpiQuickMode = 'custom';
+      }
       renderOrders();
     }
 
@@ -570,7 +681,29 @@
         cb.checked = Number(cb.value) === Number(stageNum);
       });
       document.getElementById('chkSelectAll').checked = false;
+      kpiQuickMode = stageNum === 3 && !hasSecondaryFilters() ? 'pending_coll' : 'custom';
       renderOrders();
+    }
+
+    function onSecondaryFilterChange() {
+      if (hasSecondaryFilters()) {
+        kpiQuickMode = 'custom';
+      } else {
+        const checkedVals = Array.from(document.querySelectorAll('.stage-chk'))
+          .filter(cb => cb.checked)
+          .map(cb => Number(cb.value));
+        if (checkedVals.length === 6) kpiQuickMode = 'all';
+        else if (checkedVals.length === 1 && checkedVals[0] === 3) kpiQuickMode = 'pending_coll';
+      }
+      renderOrders();
+    }
+
+    function hasSecondaryFilters() {
+      return (
+        document.getElementById('filterDate').value !== '' ||
+        document.getElementById('filterRound').value !== '' ||
+        document.getElementById('filterLocality').value !== ''
+      );
     }
 
     function onSortCheckboxChange(clickedEl) {
@@ -599,24 +732,19 @@
           ? allOrders
           : allOrders.filter(o => Number(o.purchaseLotId) === Number(activeLotId));
 
-      if (activeLotId === 'all') {
-        const totalStock = allLots.reduce((s, l) => s + l.remainingStock, 0);
-        document.getElementById('kpiLotCode').textContent = 'All Lots';
-        document.getElementById('kpiLotStock').textContent = `${totalStock} Units`;
-      } else {
-        const lot = allLots.find(l => Number(l.id) === Number(activeLotId));
-        document.getElementById('kpiLotCode').textContent = lot ? lot.lotCode : '-';
-        document.getElementById('kpiLotStock').textContent = lot ? `${lot.remainingStock} Units` : '0 Units';
-      }
-
       const pendingList = lotOrders.filter(o => o.deliveryStatus === 'Pending');
       const pendingQty = pendingList.reduce((s, o) => s + o.qty, 0);
-      const pendingCollection = lotOrders.reduce((s, o) => s + o.balanceDue, 0);
+
+      // Pending Collection: ONLY for Delivered orders with balanceDue > 0
+      const deliveredPendingCollection = lotOrders
+        .filter(o => o.deliveryStatus === 'Delivered' && o.balanceDue > 0)
+        .reduce((s, o) => s + o.balanceDue, 0);
+
       const totalQty = lotOrders.reduce((s, o) => s + o.qty, 0);
 
-      document.getElementById('kpiPendingDeliveries').textContent = `${pendingList.length} (${pendingQty} Units)`;
-      document.getElementById('kpiPendingCollection').textContent = formatINR(pendingCollection);
-      document.getElementById('kpiTotalOrders').textContent = `${lotOrders.length} (${totalQty} Units)`;
+      document.getElementById('kpiPendingDeliveries').textContent = `${pendingList.length} (${pendingQty} U)`;
+      document.getElementById('kpiPendingCollection').textContent = formatINR(deliveredPendingCollection);
+      document.getElementById('kpiTotalOrders').textContent = `${lotOrders.length} (${totalQty} U)`;
 
       for (let s = 1; s <= 6; s++) {
         const cnt = lotOrders.filter(o => o.stageCode === s).length;
@@ -736,6 +864,7 @@
     }
 
     function resetFilters() {
+      kpiQuickMode = 'all';
       document.getElementById('chkSelectAll').checked = true;
       document.querySelectorAll('.stage-chk').forEach(cb => (cb.checked = true));
       document.getElementById('filterDate').value = '';
@@ -752,6 +881,8 @@
     }
 
     function renderOrders() {
+      updateKpiCardHighlights();
+
       const fDate = document.getElementById('filterDate').value;
       const fRound = document.getElementById('filterRound').value;
       const fLoc = document.getElementById('filterLocality').value;
@@ -766,17 +897,25 @@
         deliveryDate: 'Delivery Date',
         paymentDate: 'Payment Date',
       };
-      const stageText =
-        checkedStages.length === 6
-          ? 'View All'
-          : checkedStages.length === 0
-          ? '0 Stages'
-          : `Stages: ${checkedStages.join(',')}`;
+
+      let stageText = '';
+      if (kpiQuickMode === 'pending_deliv') {
+        stageText = 'Pending Deliv.';
+      } else if (kpiQuickMode === 'pending_coll') {
+        stageText = 'Delivered Pay Due';
+      } else if (checkedStages.length === 6) {
+        stageText = 'View All';
+      } else if (checkedStages.length === 0) {
+        stageText = '0 Stages';
+      } else {
+        stageText = `Stages: ${checkedStages.join(',')}`;
+      }
 
       document.getElementById('activeFilterSummary').textContent =
         `${stageText} • ${sortNames[sortField]} ${sortDir === 'asc' ? '↑' : '↓'}`;
 
       const isModified =
+        kpiQuickMode !== 'all' ||
         checkedStages.length !== 6 ||
         fDate !== '' ||
         fRound !== '' ||
@@ -789,7 +928,9 @@
         if (activeLotId !== 'all' && Number(o.purchaseLotId) !== Number(activeLotId)) {
           return false;
         }
-        if (!checkedStages.includes(o.stageCode)) {
+        if (kpiQuickMode === 'pending_deliv') {
+          if (o.deliveryStatus !== 'Pending') return false;
+        } else if (!checkedStages.includes(o.stageCode)) {
           return false;
         }
         if (fDate) {
@@ -829,7 +970,7 @@
 
       const container = document.getElementById('ordersList');
       if (filtered.length === 0) {
-        container.innerHTML = '<div class="card text-muted">No orders match the selected lot and lifecycle stages.</div>';
+        container.innerHTML = '<div class="card text-muted">No orders match the selected lot and filter.</div>';
         return;
       }
 
